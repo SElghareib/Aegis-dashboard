@@ -1,0 +1,31 @@
+import { expect, test } from "@playwright/test";
+
+test("grounded answer and approval workflow", async ({ page }) => {
+  const email = `e2e-${Date.now()}@example.com`;
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByLabel("Full name").fill("E2E Reviewer");
+  await page.getByLabel("Work email").fill(email);
+  await page.getByLabel("Password").fill("strongpassword123");
+  await page.getByRole("button", { name: "Create secure workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Knowledge you can verify." })).toBeVisible();
+
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: "refund-policy.txt", mimeType: "text/plain",
+    buffer: Buffer.from("Customers may request a refund within 30 days of purchase. Proof of purchase is required."),
+  });
+  await expect(page.getByText("refund-policy.txt")).toBeVisible();
+  await page.getByPlaceholder("What does our policy say about…").fill("How long is the refund window?");
+  await page.getByRole("button", { name: "Get grounded answer" }).click();
+  await expect(page.getByText(/Based on the indexed workspace documents:/)).toBeVisible();
+  await expect(page.getByText(/30 days/).first()).toBeVisible();
+
+  await page.getByLabel("Require approval before exporting this summary").check();
+  await page.getByPlaceholder("What does our policy say about…").fill("What proof is required for a refund?");
+  await page.getByRole("button", { name: "Get grounded answer" }).click();
+  await expect(page.getByText("waiting approval")).toBeVisible();
+  await page.getByLabel("Current view").selectOption("governance");
+  await expect(page.getByText("Export grounded summary")).toBeVisible();
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByText("approved", { exact: true })).toBeVisible();
+});

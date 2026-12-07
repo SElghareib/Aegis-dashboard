@@ -1,0 +1,56 @@
+import logging
+import time
+from fastapi import Depends, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from .core.config import get_settings
+from .core.database import Base, engine, get_db
+from .routers import auth, documents, runs, workspaces
+
+settings = get_settings()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+# Local development and tests are zero-configuration. Production runs Alembic explicitly.
+if not settings.is_production:
+    Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title=settings.APP_NAME, version="0.1.0", description="Private, grounded AI knowledge workspace")
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
+                   allow_methods=["GET", "POST", "DELETE", "OPTIONS"], allow_headers=["*"])
+app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
+app.include_router(workspaces.router, prefix=settings.API_V1_PREFIX)
+app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
+app.include_router(runs.router, prefix=settings.API_V1_PREFIX)
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    started = time.perf_counter()
+    response = await call_next(request)
+    response.headers["X-Process-Time-Ms"] = str(round((time.perf_counter() - started) * 1000, 2))
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_error(request: Request, exc: SQLAlchemyError):
+    logging.exception("Database request failed: %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "A database error occurred"})
+
+
+@app.get("/health/live")
+def live():
+    return {"status": "alive"}
+
+
+@app.get("/health/ready")
+def ready(db=Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {"status": "ready"}
+
+
+@app.get("/")
+def root():
+    return {"name": settings.APP_NAME, "version": "0.1.0", "docs": "/docs"}

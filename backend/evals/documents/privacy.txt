@@ -1,0 +1,1 @@
+Privacy policy. Customer data is stored in the regional relational database with encryption at rest. Account records are retained for 24 months after closure. A user can delete their personal data by submitting a deletion request from account settings. Deletion is completed within 30 days.

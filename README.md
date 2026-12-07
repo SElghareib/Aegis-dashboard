@@ -1,0 +1,168 @@
+# Aegis — Grounded AI Workspace
+
+Aegis is a multi-tenant knowledge workspace that answers questions from your documents, shows the exact supporting passages, and puts sensitive actions behind human approval.
+
+**Portfolio thesis:** valuable AI is not a chat box. It is retrieval you can inspect, permissions you can test, and operations you can audit.
+
+> **Implementation status:** the core workflow is implemented and API-backed. Aegis is **private/local-only**: deterministic TF-IDF retrieval and extractive answers run inside the backend, with no external model calls, fabricated embeddings, or random demo outcomes. See [the local-only policy](docs/LOCAL_ONLY.md) and [roadmap](docs/ROADMAP.md).
+
+## Core workflow
+
+1. Create an account and receive an isolated personal workspace.
+2. Upload a UTF-8 `.txt`, `.md`, or `.csv` document (maximum 1 MiB).
+3. Aegis chunks and indexes the document in PostgreSQL-compatible relational storage.
+4. Ask a question and receive an answer with source document, chunk, and relevance score.
+5. Optionally request a governed export; an administrator or owner must approve it.
+6. Inspect workspace-scoped audit events.
+
+## Architecture
+
+```text
+Next.js + TypeScript UI
+        │  typed REST client / bearer JWT
+        ▼
+FastAPI API ── authorization ── workspace-scoped queries
+        │
+        ├── SQLAlchemy models (users, memberships, documents, chunks, runs, approvals, audit)
+        ├── TF-IDF retrieval + extractive answer composition
+        └── SQLite locally / PostgreSQL in deployed environments
+```
+
+The current design deliberately avoids infrastructure that the product does not yet need. There is no pretend vector database, no fake worker, and no simulated agent trace. The retrieval algorithm is explainable and deterministic, which also makes it straightforward to test.
+
+## Quick start
+
+### Prerequisites
+
+- Python 3.12+
+- Node.js 22+
+- npm
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp ../.env.example ../.env
+# Set SECRET_KEY in .env before using a shared environment.
+uvicorn app.main:app --reload --port 8000
+```
+
+API documentation: <http://localhost:8000/docs>
+
+### Frontend
+
+```bash
+npm ci
+npm run dev
+```
+
+Open <http://localhost:3000>. If the API runs elsewhere, set `NEXT_PUBLIC_API_URL` before building.
+
+### Docker
+
+```bash
+cp .env.example .env
+# Edit .env: set a strong SECRET_KEY.
+docker compose up --build
+```
+
+The Compose stack runs PostgreSQL 16, applies Alembic migrations before starting the API, and uses a persistent database volume. Set a strong `SECRET_KEY` and `POSTGRES_PASSWORD` in `.env`. The stack is intended for single-host evaluation, not managed production hosting.
+
+### Browser workflow test
+
+With the API running on port 8000:
+
+```bash
+npm ci
+npm run build
+npm install --prefix e2e
+npx --prefix e2e playwright install --with-deps chromium
+# Start the API on port 8000, then:
+npm --prefix e2e test
+```
+
+The Playwright suite runs the complete register → upload → cited answer → approval workflow on desktop and mobile viewports.
+
+## Verification
+
+```bash
+# Backend
+cd backend
+pip install -r requirements.txt
+pytest tests --cov=app --cov-report=term-missing
+ruff check app tests migrations scripts
+python scripts/evaluate_retrieval.py
+
+# Optional PostgreSQL integration test (use a disposable database)
+export TEST_DATABASE_URL=postgresql+psycopg2://aegis:test-password@localhost:5432/aegis_test
+pytest tests/test_postgres.py
+
+# Frontend
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+```
+
+CI runs backend lint/tests and frontend lint/type-check/build on every pull request.
+
+Tests cover authentication, transactional registration, cross-tenant denial, upload validation, real retrieval, cited answers, approval transitions, double-review prevention, audit events, and honest no-result behavior.
+
+## API surface
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Create user, workspace, and owner membership atomically |
+| POST | `/api/v1/auth/login` | Exchange credentials for a bearer token |
+| GET | `/api/v1/auth/me` | Current user |
+| GET/POST | `/api/v1/workspaces` | List/create workspaces |
+| GET | `/api/v1/workspaces/{id}` | Workspace detail |
+| GET/POST | `/api/v1/knowledge/{id}/documents` | List/upload and index documents |
+| GET/DELETE | `/api/v1/knowledge/documents/{id}` | Inspect/delete document |
+| POST | `/api/v1/runs` | Ask a grounded question |
+| GET | `/api/v1/runs/{id}` | Run and citations |
+| GET | `/api/v1/workspaces/{id}/runs` | Recent answer history |
+| GET | `/api/v1/workspaces/{id}/approvals` | Approval queue (admin+) |
+| POST | `/api/v1/approvals/{id}/decision` | Approve/reject (admin+) |
+| GET | `/api/v1/workspaces/{id}/audit` | Audit trail (admin+) |
+| GET | `/health/live`, `/health/ready` | Liveness/readiness |
+
+## Security model
+
+- Passwords are bcrypt-hashed; JWTs expire and are verified against the active user.
+- Workspace membership is checked on every resource operation.
+- Cross-workspace object IDs are denied.
+- Viewer/member/admin/owner role hierarchy is centralized in one dependency.
+- Admins cannot approve their own request unless they are the workspace owner.
+- Upload type and size are validated; only UTF-8 text formats are accepted.
+- Production startup rejects the default secret key.
+- Audit events never store document content or credentials.
+
+This is portfolio software, not a certification claim. Complete a deployment-specific threat model before handling sensitive real-world data.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Decision records](docs/DECISIONS.md)
+- [Operations](docs/OPERATIONS.md)
+- [Security](docs/SECURITY.md)
+- [Private / local-only policy](docs/LOCAL_ONLY.md)
+- [Testing](docs/TESTING.md)
+- [Roadmap and limitations](docs/ROADMAP.md)
+- [Portfolio case study](docs/CASE_STUDY.md)
+- [Delivery status](SPRINT_STATUS.md)
+- [Release evidence](docs/RELEASE_EVIDENCE.md)
+
+## Tech stack
+
+**Frontend:** Next.js App Router, React, TypeScript, Tailwind CSS, Lucide icons.  
+**Backend:** FastAPI, Pydantic, SQLAlchemy, python-jose, bcrypt.  
+**Storage:** SQLite for zero-configuration local development; PostgreSQL 16 with Alembic migrations in Docker/CI.  
+**Quality:** pytest, coverage, Ruff, ESLint, TypeScript, GitHub Actions.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
