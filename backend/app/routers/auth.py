@@ -25,7 +25,7 @@ DUMMY_PASSWORD_HASH = hash_password("aegis-invalid-account-timing-check")
 def _login_fingerprint(request: Request, email: str) -> str:
     """Create a keyed, non-reversible identifier; never persist raw IP or email."""
     address = request.client.host if request.client else "unknown"
-    material = f"{address}:{email.strip().lower()}".encode("utf-8")
+    material = f"{address}:{email.strip().lower()}".encode()
     secret = get_settings().SECRET_KEY.encode("utf-8")
     return hmac.new(secret, material, hashlib.sha256).hexdigest()
 
