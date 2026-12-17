@@ -124,6 +124,7 @@ def test_upload_rejects_mismatched_filename_and_media_type(client):
     markdown = client.post(
         f"/api/v1/knowledge/{wid}/documents",
         headers=owner,
-        files={"file": ("policy.md", io.BytesIO(b"# Refund policy"), "text/markdown")},
+        files={"file": ("C:\\\\private\\\\policy.md", io.BytesIO(b"# Refund policy"), "text/markdown")},
     )
     assert markdown.status_code == 201, markdown.text
+    assert markdown.json()["filename"] == "policy.md"
