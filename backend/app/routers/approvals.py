@@ -91,5 +91,8 @@ def export_approved_summary(
     filename = f"aegis-run-{run.id}-grounded-summary.txt"
     return PlainTextResponse(
         "\n".join(lines),
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
     )
