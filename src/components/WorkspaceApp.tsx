@@ -383,6 +383,7 @@ export default function WorkspaceApp() {
       <main className="main-panel">
         <header className="topbar">
           <div className="mobile-brand"><Brand /></div>
+          <div className="mobile-workspace-select"><select aria-label="Active workspace" value={workspace?.id || ""} onChange={event => void selectWorkspace(Number(event.target.value))}>{workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
           <div className="topbar-context"><span className="eyebrow">Workspace</span><strong>{workspace?.name || "No workspace selected"}</strong></div>
           <div className="topbar-actions">
             <span className={`connection-pill ${apiConnected === true ? "online" : apiConnected === false ? "offline" : "checking"}`}><i />{apiConnected === true ? "API connected" : apiConnected === false ? "API unavailable" : "Checking API"}</span>
