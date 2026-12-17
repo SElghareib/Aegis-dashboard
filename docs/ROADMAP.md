@@ -6,9 +6,9 @@ Aegis is private/local-only. External generative AI and embedding providers are 
 
 ## Shipped in the current source
 
-- Coherent Aegis AI workspace product and UI.
+- Responsive Aegis workspace UI with desktop sidebar, mobile navigation, workspace switching, searchable documents/history, citation inspection, approval queue, and audit timeline.
 - Transactional registration with personal workspace.
-- Bearer JWT authentication.
+- Bearer JWT authentication with database-backed failed-login throttling.
 - Central role-based tenancy checks.
 - Real UTF-8 document upload, chunking, indexing, and deletion.
 - Deterministic TF-IDF retrieval with citations.
@@ -26,10 +26,10 @@ Aegis is private/local-only. External generative AI and embedding providers are 
 
 1. Durable document-processing jobs with retries and status polling.
 2. Optional local semantic retrieval using a self-hosted embedding model, evaluated against the TF-IDF baseline.
-3. Authentication hardening: rate limiting, refresh-token rotation, password reset, and MFA.
+3. Authentication hardening: refresh-token rotation, password reset, and MFA.
 4. Pagination and dataset-scale retrieval benchmarks.
 5. Backup/restore automation and deployment runbook.
-6. Accessibility audit and broader browser coverage.
+6. Full WCAG audit, keyboard-only interaction pass, and broader browser coverage.
 
 ## Explicitly not claimed
 
