@@ -28,6 +28,14 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     settings = Settings()
-    if settings.is_production and settings.SECRET_KEY == "dev-only-change-me":
-        raise RuntimeError("SECRET_KEY must be configured in production")
+    insecure_placeholders = {
+        "dev-only-change-me",
+        "replace-this-with-a-long-random-string-in-production",
+    }
+    if settings.is_production and (
+        settings.SECRET_KEY in insecure_placeholders or len(settings.SECRET_KEY) < 32
+    ):
+        raise RuntimeError(
+            "SECRET_KEY must be a unique random value of at least 32 characters in production"
+        )
     return settings

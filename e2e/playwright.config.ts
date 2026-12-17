@@ -9,8 +9,8 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     {
-      // Test the mobile CSS breakpoint and touch interaction at a phone-sized viewport.
-      // Headless desktop Chromium has no Android soft keyboard to emulate reliably.
+      // Exercise phone-width responsive layout and touch input. Headless Chromium
+      // does not emulate an Android soft keyboard/visual viewport reliably.
       name: "mobile",
       use: {
         ...devices["Desktop Chrome"],
