@@ -10,7 +10,11 @@ from ..services.knowledge import index_document
 from ..services.tenancy import require_object_access, require_role
 
 router = APIRouter(prefix="/knowledge", tags=["Knowledge"])
-ALLOWED_TYPES = {"text/plain", "text/markdown", "text/csv"}
+ALLOWED_TYPES_BY_EXTENSION = {
+    ".txt": {"text/plain"},
+    ".md": {"text/markdown", "text/plain"},
+    ".csv": {"text/csv", "text/plain"},
+}
 
 
 @router.get("/{workspace_id}/documents", response_model=list[DocumentResponse])
@@ -25,10 +29,15 @@ async def upload_document(workspace_id: int, file: UploadFile = File(...),
     raw = await file.read(get_settings().MAX_UPLOAD_BYTES + 1)
     if len(raw) > get_settings().MAX_UPLOAD_BYTES:
         raise HTTPException(413, "File exceeds the 1 MiB limit")
-    content_type = (file.content_type or "text/plain").split(";")[0]
-    filename = (file.filename or "document.txt")[:255]
-    if content_type not in ALLOWED_TYPES and not filename.lower().endswith((".txt", ".md", ".csv")):
-        raise HTTPException(415, "Only UTF-8 text, Markdown, and CSV files are supported")
+    content_type = (file.content_type or "text/plain").split(";")[0].strip().lower()
+    # Treat the filename and declared media type as independent checks. Accepting either
+    # one alone lets binary or unsupported files through with a misleading other value.
+    supplied_name = (file.filename or "document.txt").replace("\\\\", "/").rsplit("/", 1)[-1]
+    filename = supplied_name.strip()[:255] or "document.txt"
+    extension = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    allowed_types = ALLOWED_TYPES_BY_EXTENSION.get(extension)
+    if allowed_types is None or content_type not in allowed_types:
+        raise HTTPException(415, "Only UTF-8 .txt, .md, and .csv files with a matching text media type are supported")
     try:
         text = raw.decode("utf-8").strip()
     except UnicodeDecodeError as exc:
