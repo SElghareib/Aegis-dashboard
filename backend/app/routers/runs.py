@@ -59,18 +59,21 @@ def list_approvals(workspace_id: int, membership: Membership = Depends(require_r
 @router.post("/approvals/{approval_id}/decision", response_model=ApprovalResponse)
 def decide(approval_id: int, payload: ApprovalDecision, user: User = Depends(get_current_user),
            db: Session = Depends(get_db)):
-    approval = db.get(Approval, approval_id)
+    # Lock the approval row so concurrent reviewers cannot both decide the same request.
+    approval = db.query(Approval).filter(Approval.id == approval_id).with_for_update().first()
     if not approval:
         raise HTTPException(404, "Approval not found")
     membership = require_object_access(approval, user, db, "admin")
     if approval.status != "pending":
         raise HTTPException(409, "Approval has already been reviewed")
-    if user.id == db.get(Run, approval.run_id).created_by and membership.role != "owner":
+    run = db.get(Run, approval.run_id)
+    if run is None:
+        raise HTTPException(409, "The approval's source run no longer exists")
+    if user.id == run.created_by and membership.role != "owner":
         raise HTTPException(403, "Admins cannot approve their own request; ask an owner")
     approval.status = "approved" if payload.approved else "rejected"
     approval.reviewed_by = user.id
     approval.comment = payload.comment
-    run = db.get(Run, approval.run_id)
     run.status = "completed" if payload.approved else "rejected"
     record_audit(db, approval.workspace_id, user.id, f"approval.{approval.status}", "approval", approval.id)
     db.commit()
