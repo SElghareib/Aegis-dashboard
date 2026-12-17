@@ -154,3 +154,39 @@ def test_jwt_rejects_expired_and_non_hs256_tokens(client):
             headers={"Authorization": f"Bearer {token}"},
         )
         assert response.status_code == 401
+
+
+def test_login_is_throttled_after_five_failed_attempts(client):
+    register(client)
+
+    for _ in range(5):
+        response = client.post(
+            "/api/v1/auth/login",
+            data={"username": "owner@example.com", "password": "incorrect-password"},
+        )
+        assert response.status_code == 401
+
+    blocked = client.post(
+        "/api/v1/auth/login",
+        data={"username": "owner@example.com", "password": "strongpassword123"},
+    )
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"] == "900"
+    assert "15 minutes" in blocked.json()["detail"]
+
+
+def test_successful_login_clears_failed_attempts(client):
+    register(client)
+    for _ in range(2):
+        response = client.post(
+            "/api/v1/auth/login",
+            data={"username": "owner@example.com", "password": "incorrect-password"},
+        )
+        assert response.status_code == 401
+
+    successful = client.post(
+        "/api/v1/auth/login",
+        data={"username": "owner@example.com", "password": "strongpassword123"},
+    )
+    assert successful.status_code == 200
+    assert successful.json()["access_token"]
