@@ -38,6 +38,30 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
+async function download(path: string): Promise<Blob> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/v1${path}`, { headers });
+  } catch {
+    throw new ApiError("Cannot reach the Aegis API. Check that the backend is running.", 0);
+  }
+
+  if (!response.ok) {
+    const data: unknown = await response.json().catch(() => ({}));
+    const detail =
+      typeof data === "object" && data !== null && "detail" in data && typeof data.detail === "string"
+        ? data.detail
+        : "Download failed";
+    throw new ApiError(detail, response.status);
+  }
+
+  return response.blob();
+}
+
 export const api = {
   login: (email: string, password: string) => {
     const body = new URLSearchParams({ username: email, password });
@@ -56,4 +80,5 @@ export const api = {
   approvals: (id: number) => request<import("./types").Approval[]>(`/workspaces/${id}/approvals`),
   decide: (id: number, approved: boolean) => request<import("./types").Approval>(`/approvals/${id}/decision`, { method: "POST", body: JSON.stringify({ approved }) }),
   audit: (id: number) => request<import("./types").AuditEvent[]>(`/workspaces/${id}/audit`),
+  exportSummary: (approvalId: number) => download(`/approvals/${approvalId}/export`),
 };
