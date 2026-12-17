@@ -9,7 +9,11 @@ from tests.helpers import login, register, workspace_id
 def test_health_and_auth_contract(client):
     assert client.get("/health/live").json() == {"status": "alive"}
     assert client.get("/health/ready").status_code == 200
-    assert client.get("/api/v1/auth/me").status_code == 401
+    unauthenticated = client.get("/api/v1/auth/me")
+    assert unauthenticated.status_code == 401
+    assert unauthenticated.headers["cache-control"] == "no-store"
+    assert unauthenticated.headers["x-content-type-options"] == "nosniff"
+    assert unauthenticated.headers["x-frame-options"] == "DENY"
     assert client.get("/api/v1/workspaces").status_code == 401
 
 
