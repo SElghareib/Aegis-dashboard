@@ -15,7 +15,7 @@ test("grounded answer and approval-gated export workflow", async ({ page }) => {
     mimeType: "text/plain",
     buffer: Buffer.from("Customers may request a refund within 30 days of purchase. Proof of purchase is required."),
   });
-  await expect(page.getByText("refund-policy.txt")).toBeVisible();
+  await expect(page.getByText("refund-policy.txt").first()).toBeVisible();
 
   const question = page.getByPlaceholder("What does our policy say about…");
   const answerButton = page.getByRole("button", { name: "Get grounded answer" });
