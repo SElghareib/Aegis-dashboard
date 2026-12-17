@@ -13,7 +13,7 @@ Aegis is private/local-only. External generative AI and embedding providers are 
 - Real UTF-8 document upload, chunking, indexing, and deletion.
 - Deterministic TF-IDF retrieval with citations.
 - Persisted answer history.
-- Governed export approval state machine.
+- Governed export approval state machine with a workspace-authorized text download after approval and an audit event for each successful export.
 - Workspace audit events.
 - API integration, PostgreSQL integration, retrieval unit, and Playwright browser tests.
 - Alembic initial migration and migration up/down CI checks.
