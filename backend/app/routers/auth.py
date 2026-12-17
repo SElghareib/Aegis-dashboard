@@ -66,7 +66,6 @@ def login(
     # This table is shared by all API workers. The keyed fingerprint avoids storing
     # the source IP or account name in the throttle records.
     db.query(LoginAttempt).filter(
-        LoginAttempt.fingerprint == fingerprint,
         LoginAttempt.attempted_at < window_start,
     ).delete(synchronize_session=False)
     attempts = db.query(func.count(LoginAttempt.id)).filter(
