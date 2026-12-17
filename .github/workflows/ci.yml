@@ -54,7 +54,8 @@ jobs:
           name: frontend-static
           path: out/
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 does not support the newer ubuntu-latest image (26.04).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
