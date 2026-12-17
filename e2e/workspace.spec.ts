@@ -29,7 +29,7 @@ test("grounded answer and approval-gated export workflow", async ({ page }) => {
   await answerButton.click();
   await expect(page.getByText("waiting approval")).toBeVisible();
 
-  await page.getByLabel("Current view").selectOption("governance");
+  await page.getByRole("button", { name: "Governance" }).click();
   await expect(page.getByText("Export grounded summary")).toBeVisible();
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("approved", { exact: true })).toBeVisible();
