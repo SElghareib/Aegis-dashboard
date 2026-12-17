@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("grounded answer and approval-gated export workflow", async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
   await page.goto("/");
-  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("tab", { name: "Create account" }).click();
   await page.getByLabel("Full name").fill("E2E Reviewer");
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill("strongpassword123");
