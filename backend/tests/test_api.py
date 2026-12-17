@@ -1,4 +1,8 @@
 import io
+from datetime import UTC, datetime, timedelta
+
+import jwt
+from app.core.config import get_settings
 from tests.helpers import login, register, workspace_id
 
 
@@ -128,3 +132,25 @@ def test_upload_rejects_mismatched_filename_and_media_type(client):
     )
     assert markdown.status_code == 201, markdown.text
     assert markdown.json()["filename"] == "policy.md"
+
+
+def test_jwt_rejects_expired_and_non_hs256_tokens(client):
+    register(client)
+    secret = get_settings().SECRET_KEY
+    expired = jwt.encode(
+        {"sub": "owner@example.com", "exp": datetime.now(UTC) - timedelta(minutes=1)},
+        secret,
+        algorithm="HS256",
+    )
+    wrong_algorithm = jwt.encode(
+        {"sub": "owner@example.com", "exp": datetime.now(UTC) + timedelta(minutes=5)},
+        secret,
+        algorithm="HS512",
+    )
+
+    for token in (expired, wrong_algorithm):
+        response = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 401

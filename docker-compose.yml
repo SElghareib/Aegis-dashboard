@@ -3,7 +3,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: aegis
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-development-only}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting Docker Compose}
       POSTGRES_DB: aegis
     volumes:
       - aegis-postgres:/var/lib/postgresql/data
@@ -19,7 +19,7 @@ services:
     env_file: .env
     environment:
       ENVIRONMENT: production
-      DATABASE_URL: postgresql+psycopg2://aegis:${POSTGRES_PASSWORD:-local-development-only}@db:5432/aegis
+      DATABASE_URL: postgresql+psycopg2://aegis:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting Docker Compose}@db:5432/aegis
     command: ["alembic", "upgrade", "head"]
     depends_on:
       db:
@@ -31,7 +31,7 @@ services:
     env_file: .env
     environment:
       ENVIRONMENT: production
-      DATABASE_URL: postgresql+psycopg2://aegis:${POSTGRES_PASSWORD:-local-development-only}@db:5432/aegis
+      DATABASE_URL: postgresql+psycopg2://aegis:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting Docker Compose}@db:5432/aegis
     ports: ["8000:8000"]
     depends_on:
       migrate:
@@ -46,7 +46,7 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports: ["3000:3000"]
     depends_on:
       backend:

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+import jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from .config import get_settings
@@ -37,7 +37,7 @@ def get_current_user(token: str | None = Depends(oauth2_scheme), db: Session = D
     try:
         payload = jwt.decode(token, get_settings().SECRET_KEY, algorithms=["HS256"])
         email = payload.get("sub")
-    except JWTError as exc:
+    except jwt.PyJWTError as exc:
         raise credentials_error from exc
     user = db.query(User).filter(User.email == email).first() if email else None
     if user is None or not user.is_active:

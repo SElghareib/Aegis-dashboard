@@ -65,11 +65,13 @@ Open <http://localhost:3000>. If the API runs elsewhere, set `NEXT_PUBLIC_API_UR
 
 ```bash
 cp .env.example .env
-# Edit .env: set a strong SECRET_KEY.
+# Generate and set SECRET_KEY and POSTGRES_PASSWORD (for example: `openssl rand -hex 32`).
+# The Compose stack refuses to start with an unset database password.
+# For remote use, set NEXT_PUBLIC_API_URL to the browser-reachable HTTPS API origin.
 docker compose up --build
 ```
 
-The Compose stack runs PostgreSQL 16, applies Alembic migrations before starting the API, and uses a persistent database volume. Set a strong `SECRET_KEY` and `POSTGRES_PASSWORD` in `.env`. The stack is intended for single-host evaluation, not managed production hosting.
+The Compose stack runs PostgreSQL 16, applies Alembic migrations before starting the API, and uses a persistent database volume. Set unique random `SECRET_KEY` and `POSTGRES_PASSWORD` values in `.env`; Compose has no known default database password. For remote use, set `NEXT_PUBLIC_API_URL` to the browser-reachable HTTPS API origin. The stack is intended for single-host evaluation, not managed production hosting.
 
 ### Browser workflow test
 
@@ -91,7 +93,8 @@ The Playwright suite runs the complete register → upload → cited answer → 
 ```bash
 # Backend
 cd backend
-pip install -r requirements.txt
+pip install -r requirements.txt ruff pip-audit
+pip-audit -r requirements.txt
 pytest tests --cov=app --cov-report=term-missing
 ruff check app tests migrations scripts
 python scripts/evaluate_retrieval.py
@@ -102,12 +105,13 @@ pytest tests/test_postgres.py
 
 # Frontend
 npm ci
+npm audit
 npm run lint
 npm run typecheck
 npm run build
 ```
 
-CI runs backend lint/tests and frontend lint/type-check/build on every pull request.
+CI enforces Python and npm dependency audits, backend lint/tests, migration round-trips, retrieval evaluation, frontend lint/type-check/build, responsive browser E2E, and Docker Compose configuration validation on pull requests.
 
 Tests cover authentication, transactional registration, cross-tenant denial, upload validation, real retrieval, cited answers, approval transitions, double-review prevention, audit events, and honest no-result behavior.
 
@@ -141,7 +145,7 @@ Tests cover authentication, transactional registration, cross-tenant denial, upl
 - Approved summary downloads re-check workspace membership and approval status; rejected or pending requests cannot be exported.
 - Each successful export is recorded as an `approval.exported` audit event.
 - Upload type and size are validated; only UTF-8 text formats are accepted.
-- Production startup rejects the default secret key.
+- Production startup rejects known placeholder secrets and secrets shorter than 32 characters.
 - Audit events never store document content or credentials.
 
 This is portfolio software, not a certification claim. Complete a deployment-specific threat model before handling sensitive real-world data.
@@ -162,7 +166,7 @@ This is portfolio software, not a certification claim. Complete a deployment-spe
 ## Tech stack
 
 **Frontend:** Next.js App Router, React, TypeScript, Tailwind CSS, Lucide icons.  
-**Backend:** FastAPI, Pydantic, SQLAlchemy, python-jose, bcrypt.  
+**Backend:** FastAPI, Pydantic, SQLAlchemy, PyJWT, bcrypt.  
 **Storage:** SQLite for zero-configuration local development; PostgreSQL 16 with Alembic migrations in Docker/CI.  
 **Quality:** pytest, coverage, Ruff, ESLint, TypeScript, GitHub Actions.
 

@@ -12,10 +12,10 @@ Copy `.env.example` to `.env`. Never commit `.env`.
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Token lifetime |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated exact origins |
 | `MAX_UPLOAD_BYTES` | `1048576` | Upload cap |
-| `POSTGRES_PASSWORD` | Compose local fallback | Set a real password outside throwaway local use |
+| `POSTGRES_PASSWORD` | required for Docker Compose | No insecure default; set a unique URL-safe secret (for example, `openssl rand -hex 32`) |
 | `TEST_DATABASE_URL` | empty | Disposable PostgreSQL database for integration tests |
 
-`NEXT_PUBLIC_API_URL` is a frontend build-time variable. There are no external AI provider settings.
+`NEXT_PUBLIC_API_URL` is a frontend build-time variable. For remote use, set it to the browser-reachable HTTPS API origin; the localhost default is only for local evaluation. There are no external AI provider settings.
 
 ## Local SQLite
 
@@ -30,7 +30,8 @@ Development mode bootstraps schema automatically.
 
 ```bash
 cp .env.example .env
-# Set SECRET_KEY and POSTGRES_PASSWORD.
+# Generate and set SECRET_KEY and POSTGRES_PASSWORD (for example, with `openssl rand -hex 32`).
+# For a remote deployment, also set NEXT_PUBLIC_API_URL to the public HTTPS API origin.
 docker compose up --build
 ```
 
@@ -58,7 +59,7 @@ Readiness executes `SELECT 1`. Liveness does not depend on the database.
 
 1. Use a managed PostgreSQL database and least-privilege credentials.
 2. Run `alembic upgrade head` as a controlled deployment job.
-3. Set a high-entropy secret and exact CORS origins.
+3. Generate a unique SECRET_KEY and POSTGRES_PASSWORD (at least 32 random characters), set exact CORS_ORIGINS, and set the public NEXT_PUBLIC_API_URL.
 4. Serve over HTTPS and restrict network access.
 5. Configure log aggregation without document bodies or tokens.
 6. Add ingress/API rate limiting.

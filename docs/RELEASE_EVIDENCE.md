@@ -1,89 +1,83 @@
 # Release evidence
 
-## Environment
+## Scope and environment
 
-- Python 3.13.13
-- Node.js 20.20.2
-- PostgreSQL 17 (local integration verification)
-- Next.js 16.1.1 with webpack static export
+This is CI evidence for the source tree in this pull request, not evidence of a public deployment.
 
-## Verified commands and results
+- Python **3.12.16** in GitHub Actions.
+- Node.js **22.x** in GitHub Actions.
+- PostgreSQL **16.16** CI service.
+- Next.js **16.5.3**, using the webpack static export build.
 
-### Backend
+## Backend verification
+
+CI commands:
 
 ```bash
-pip install -r backend/requirements.txt ruff
+pip install -r requirements.txt ruff pip-audit
+pip-audit -r requirements.txt
 ruff check app tests migrations scripts
 pytest tests --cov=app --cov-report=term-missing
+alembic upgrade head
+alembic downgrade base
+alembic upgrade head
 python scripts/evaluate_retrieval.py
 ```
 
-Results:
+Latest completed backend run on the upgraded dependency set:
 
+- `pip-audit`: **0 known vulnerabilities** in the resolved backend requirements.
 - Ruff: all checks passed.
-- pytest: **9 passed, 1 skipped** (PostgreSQL test skipped when `TEST_DATABASE_URL` is absent).
+- pytest: **16 passed**, 3 warnings. JWT regression tests reject expired tokens and tokens signed with an algorithm other than HS256.
 - Coverage: **92%**.
-- Retrieval: **Recall@3 1.000, MRR 1.000, no-answer accuracy 1.000**.
+- Alembic upgrade/downgrade/upgrade cycle: passed.
+- Retrieval evaluation: passed.
 
-### Frontend
+## Frontend verification
+
+CI commands:
 
 ```bash
 npm ci
+npm audit
 npm run lint
 npm run typecheck
 npm run build
 ```
 
-Results: all passed. Production output is a static export in `out/`.
+Latest completed frontend run on the patched dependency tree:
 
-The default Turbopack builder exceeded the sandbox memory limit. The release uses `next build --webpack`, which completed successfully. Static export also avoids standalone dependency duplication and is served by Nginx in Docker.
+- Root dependency tree: **0 npm audit findings** across 446 packages.
+- Lint: passed.
+- Type-check: passed.
+- Production webpack build/static export: passed.
 
-### Migrations
+## Docker Compose build and startup
 
-```bash
-alembic upgrade head
-alembic downgrade base
-alembic upgrade head
-```
-
-Passed on both SQLite and PostgreSQL.
-
-### PostgreSQL integration
+The integrated CI run passed both configuration validation and a cold-start smoke test using isolated CI-only credentials:
 
 ```bash
-TEST_DATABASE_URL=postgresql+psycopg2://aegis:test-password@localhost:5432/aegis_test \
-  pytest tests/test_postgres.py -q
+docker compose config --quiet
+docker compose up --detach --build
+curl --fail http://localhost:8000/health/ready
+curl --fail http://localhost:3000/
+docker compose down --volumes --remove-orphans
 ```
 
-Passed against PostgreSQL 17. The test exercises readiness, registration, login, workspace creation, upload/indexing, retrieval, citations, and persisted chunks.
+All three images (backend, migration, frontend) built successfully. PostgreSQL became healthy, the migration container completed, the API passed its readiness check, and the frontend returned a successful HTTP response. The temporary stack and database volume were removed afterward.
 
-### Browser workflow
+This verifies a single-host Compose startup in GitHub Actions. It does **not** establish production ingress, HTTPS, operational resilience, availability, backups, monitoring, or load capacity.
 
-```bash
-npm run build
-npm install --prefix e2e
-npx --prefix e2e playwright install --with-deps chromium
-# Start the API on port 8000, then:
-npm --prefix e2e test
-```
+## Browser verification
 
-Passed on Chromium desktop and mobile viewports. The workflow covers registration, document upload, grounded answer, governed action request, and approval.
+The browser project checks registration, document upload, grounded-answer retrieval, an approval request, and reviewer decision on desktop and a 412px phone-width touch viewport. The phone-width project intentionally tests the responsive layout in headless Chromium; it is not claimed as a physical Android-device or soft-keyboard test.
 
-## Defects found and fixed during verification
+Latest integrated CI run: **2 passed** (desktop Chromium and a 412px phone-width touch viewport). Both run through registration, document upload, grounded answer, approval request, reviewer decision, and approved-summary download. This is browser automation in headless Chromium, not a physical-device test.
 
-1. `passlib==4.0.1` did not exist; pinned Passlib 1.7.4 and bcrypt 4.0.1.
-2. Ruff found unused imports, missing exception chaining, an unused assignment, implicit zip strictness, and compact test formatting.
-3. Test helpers were imported from the wrong package path.
-4. The evaluation script could not import the app when invoked directly.
-5. A test failed to create the outsider user before login.
-6. A chunking test incorrectly rejected intentional overlap.
-7. A malformed JSX closing tag prevented frontend parsing.
-8. Login sent URL-encoded credentials with a JSON content type.
-9. The Playwright static server path was relative to the wrong directory.
-10. The approval assertion matched both a status badge and an audit event.
+## Security and operational limits
 
-## Remaining verification
-
-- Docker build/Compose startup.
-- GitHub Actions execution.
-- Production deployment, load, backup/restore, and security review.
+- Dependency audits cover known vulnerabilities in the resolved JavaScript and Python dependency trees at the time of the run; they are not application security audits.
+- The repo has no public production deployment or availability/SLA claim.
+- Docker Compose image-build and startup have a CI smoke test, but the stack has not been deployed or operated in a production environment.
+- Production ingress, HTTPS termination, exact CORS origins, secret storage/rotation, backups and restore, resource limits, monitoring/alerting, load testing, and independent penetration testing remain outside this CI verification.
+- Login rate limiting, MFA, refresh-token rotation, and password reset are not implemented.
