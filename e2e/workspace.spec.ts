@@ -16,7 +16,8 @@ test("grounded answer and approval workflow", async ({ page }) => {
   });
   await expect(page.getByText("refund-policy.txt")).toBeVisible();
   await page.getByPlaceholder("What does our policy say about…").fill("How long is the refund window?");
-  await page.keyboard.press("Escape"); // Dismiss the mobile soft keyboard before tapping the submit action.
+  await page.getByPlaceholder("What does our policy say about…").evaluate((element) => (element as HTMLTextAreaElement).blur());
+  await page.evaluate(() => window.scrollTo(0, 0));
 
   const answerButton = page.getByRole("button", { name: "Get grounded answer" });
   await answerButton.scrollIntoViewIfNeeded();
@@ -54,14 +55,15 @@ test("grounded answer and approval workflow", async ({ page }) => {
       elementsAtCenter: document.elementsFromPoint(x, y).slice(0, 6).map((element) => ({ tag: element.tagName, className: (element as HTMLElement).className })),
     };
   });
-  console.log("POST-SCROLL MOBILE HIT TEST:", JSON.stringify(hitTest));
+  console.log("POST-BLUR MOBILE HIT TEST:", JSON.stringify(hitTest));
   await answerButton.click();
   await expect(page.getByText(/Based on the indexed workspace documents:/)).toBeVisible();
   await expect(page.getByText(/30 days/).first()).toBeVisible();
 
   await page.getByLabel("Require approval before exporting this summary").check();
   await page.getByPlaceholder("What does our policy say about…").fill("What proof is required for a refund?");
-  await page.keyboard.press("Escape");
+  await page.getByPlaceholder("What does our policy say about…").evaluate((element) => (element as HTMLTextAreaElement).blur());
+  await page.evaluate(() => window.scrollTo(0, 0));
   await answerButton.click();
   await expect(page.getByText("waiting approval")).toBeVisible();
   await page.getByLabel("Current view").selectOption("governance");
