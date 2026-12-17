@@ -16,6 +16,7 @@ test("grounded answer and approval workflow", async ({ page }) => {
   });
   await expect(page.getByText("refund-policy.txt")).toBeVisible();
   await page.getByPlaceholder("What does our policy say about…").fill("How long is the refund window?");
+  await page.keyboard.press("Escape"); // Dismiss the mobile soft keyboard before tapping the submit action.
 
   const answerButton = page.getByRole("button", { name: "Get grounded answer" });
   await answerButton.scrollIntoViewIfNeeded();
@@ -60,6 +61,7 @@ test("grounded answer and approval workflow", async ({ page }) => {
 
   await page.getByLabel("Require approval before exporting this summary").check();
   await page.getByPlaceholder("What does our policy say about…").fill("What proof is required for a refund?");
+  await page.keyboard.press("Escape");
   await answerButton.click();
   await expect(page.getByText("waiting approval")).toBeVisible();
   await page.getByLabel("Current view").selectOption("governance");
