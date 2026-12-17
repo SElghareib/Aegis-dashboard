@@ -32,7 +32,7 @@ async def upload_document(workspace_id: int, file: UploadFile = File(...),
     content_type = (file.content_type or "text/plain").split(";")[0].strip().lower()
     # Treat the filename and declared media type as independent checks. Accepting either
     # one alone lets binary or unsupported files through with a misleading other value.
-    supplied_name = (file.filename or "document.txt").replace("\\\\", "/").rsplit("/", 1)[-1]
+    supplied_name = (file.filename or "document.txt").replace("\\", "/").rsplit("/", 1)[-1]
     filename = supplied_name.strip()[:255] or "document.txt"
     extension = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     allowed_types = ALLOWED_TYPES_BY_EXTENSION.get(extension)
