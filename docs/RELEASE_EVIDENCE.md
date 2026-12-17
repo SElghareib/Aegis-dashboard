@@ -52,13 +52,21 @@ Latest completed frontend run on the patched dependency tree:
 - Type-check: passed.
 - Production webpack build/static export: passed.
 
-## Docker Compose configuration
+## Docker Compose build and startup
+
+The integrated CI run passed both configuration validation and a cold-start smoke test using isolated CI-only credentials:
 
 ```bash
 docker compose config --quiet
+docker compose up --detach --build
+curl --fail http://localhost:8000/health/ready
+curl --fail http://localhost:3000/
+docker compose down --volumes --remove-orphans
 ```
 
-Passed using explicit CI-only placeholder values for required environment variables. This checks Compose interpolation and schema; it does **not** prove that every image builds, the whole stack starts correctly, or the service is deployable behind a production ingress.
+All three images (backend, migration, frontend) built successfully. PostgreSQL became healthy, the migration container completed, the API passed its readiness check, and the frontend returned a successful HTTP response. The temporary stack and database volume were removed afterward.
+
+This verifies a single-host Compose startup in GitHub Actions. It does **not** establish production ingress, HTTPS, operational resilience, availability, backups, monitoring, or load capacity.
 
 ## Browser verification
 
@@ -70,6 +78,6 @@ Latest integrated CI run: **2 passed** (desktop Chromium and a 412px phone-width
 
 - Dependency audits cover known vulnerabilities in the resolved JavaScript and Python dependency trees at the time of the run; they are not application security audits.
 - The repo has no public production deployment or availability/SLA claim.
-- A real Docker Compose startup and image-build exercise remains outstanding.
+- Docker Compose image-build and startup have a CI smoke test, but the stack has not been deployed or operated in a production environment.
 - Production ingress, HTTPS termination, exact CORS origins, secret storage/rotation, backups and restore, resource limits, monitoring/alerting, load testing, and independent penetration testing remain outside this CI verification.
 - Login rate limiting, MFA, refresh-token rotation, and password reset are not implemented.
