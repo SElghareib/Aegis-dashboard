@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { Activity, ArrowUp, BookOpen, CheckCircle2, Database, FileText, LayoutDashboard, LogOut, Plus, ScrollText, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
+import { Activity, ArrowUp, BookOpen, CheckCircle2, Database, Download, FileText, LayoutDashboard, LogOut, Plus, ScrollText, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
 import { api, ApiError, getToken, setToken } from "@/lib/api";
 import type { Approval, AuditEvent, DocumentItem, Run, User, Workspace } from "@/lib/types";
 
@@ -137,6 +137,22 @@ export default function WorkspaceApp() {
     catch (cause) { setError(cause instanceof Error ? cause.message : "Decision failed"); }
   }
 
+  async function exportSummary(approval: Approval) {
+    try {
+      const blob = await api.exportSummary(approval.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `aegis-run-${approval.run_id}-grounded-summary.txt`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Export failed");
+    }
+  }
+
   function logout() { setToken(null); setUser(null); setWorkspace(null); setDocuments([]); setRuns([]); setApprovals([]); setAudit([]); }
 
   if (booting) return <main className="auth-wrap"><div className="muted">Initializing secure workspace…</div></main>;
@@ -183,7 +199,7 @@ export default function WorkspaceApp() {
 
         {view === "runs" && <section className="panel pad"><h2 style={{ marginBottom: 10 }}>Answer history</h2>{runs.length === 0 && <div className="empty">No questions have been asked in this workspace.</div>}{runs.map(run => <article className="list-item" key={run.id}><div className="row"><strong>{run.query}</strong><Status value={run.status} /></div><p className="answer" style={{ fontSize: 14 }}>{run.answer}</p><p className="muted" style={{ fontSize: 12 }}>{run.sources.length} sources · {new Date(run.created_at).toLocaleString()}</p></article>)}</section>}
 
-        {view === "governance" && <div className="grid two-col"><section className="panel pad"><h2 style={{ marginBottom: 8 }}>Approval queue</h2><p className="muted" style={{ fontSize: 13 }}>Sensitive exports remain gated until an authorized reviewer decides.</p>{approvals.length === 0 && <div className="empty"><CheckCircle2 size={27} style={{ margin: "0 auto 10px" }} />No approval requests.</div>}{approvals.map(approval => <div className="list-item" key={approval.id}><div className="row"><strong>{approval.action}</strong><Status value={approval.status} /></div><p className="muted" style={{ fontSize: 12 }}>Run #{approval.run_id} · {new Date(approval.created_at).toLocaleString()}</p>{approval.status === "pending" && <div className="row" style={{ justifyContent: "flex-start" }}><button className="btn primary" onClick={() => void decide(approval, true)}>Approve</button><button className="btn danger" onClick={() => void decide(approval, false)}><XCircle size={14} style={{ display: "inline", marginRight: 5 }} />Reject</button></div>}</div>)}</section><section className="panel pad"><h2 style={{ marginBottom: 8 }}>Audit trail</h2><p className="muted" style={{ fontSize: 12 }}>Append-only workspace events, newest first.</p>{audit.length === 0 && <div className="empty">No audit events available for your role.</div>}{audit.map(event => <div className="list-item" key={event.id}><div className="row"><strong style={{ fontSize: 13 }}>{event.action}</strong><span className="muted" style={{ fontSize: 11 }}>#{event.resource_id ?? "—"}</span></div><p className="muted" style={{ fontSize: 11, margin: "5px 0 0" }}>{event.resource_type} · {new Date(event.created_at).toLocaleString()}</p></div>)}</section></div>}
+        {view === "governance" && <div className="grid two-col"><section className="panel pad"><h2 style={{ marginBottom: 8 }}>Approval queue</h2><p className="muted" style={{ fontSize: 13 }}>Sensitive exports remain gated until an authorized reviewer decides.</p>{approvals.length === 0 && <div className="empty"><CheckCircle2 size={27} style={{ margin: "0 auto 10px" }} />No approval requests.</div>}{approvals.map(approval => <div className="list-item" key={approval.id}><div className="row"><strong>{approval.action}</strong><Status value={approval.status} /></div><p className="muted" style={{ fontSize: 12 }}>Run #{approval.run_id} · {new Date(approval.created_at).toLocaleString()}</p>{approval.status === "pending" ? <div className="row" style={{ justifyContent: "flex-start" }}><button className="btn primary" onClick={() => void decide(approval, true)}>Approve</button><button className="btn danger" onClick={() => void decide(approval, false)}><XCircle size={14} style={{ display: "inline", marginRight: 5 }} />Reject</button></div> : approval.status === "approved" ? <button className="btn" onClick={() => void exportSummary(approval)}><Download size={14} style={{ display: "inline", marginRight: 5 }} />Download approved summary</button> : null}</div>)}</section><section className="panel pad"><h2 style={{ marginBottom: 8 }}>Audit trail</h2><p className="muted" style={{ fontSize: 12 }}>Append-only workspace events, newest first.</p>{audit.length === 0 && <div className="empty">No audit events available for your role.</div>}{audit.map(event => <div className="list-item" key={event.id}><div className="row"><strong style={{ fontSize: 13 }}>{event.action}</strong><span className="muted" style={{ fontSize: 11 }}>#{event.resource_id ?? "—"}</span></div><p className="muted" style={{ fontSize: 11, margin: "5px 0 0" }}>{event.resource_type} · {new Date(event.created_at).toLocaleString()}</p></div>)}</section></div>}
         <footer className="muted" style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11, marginTop: 28 }}><ScrollText size={13} />Aegis local mode · deterministic TF-IDF retrieval · no external AI calls</footer>
       </div>
     </main>
