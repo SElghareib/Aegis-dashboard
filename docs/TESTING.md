@@ -11,6 +11,8 @@
 - document upload and indexing;
 - grounded answer content and source identity;
 - approval creation, decision, and double-review rejection;
+- export denied while pending, downloadable only after approval, and denied across workspace boundaries;
+- successful exports emit an audit event;
 - audit emission;
 - cross-workspace denial;
 - upload validation;
