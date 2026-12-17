@@ -1,10 +1,12 @@
 import logging
 import time
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+
 from .core.config import get_settings
 from .core.database import Base, engine, get_db
 from .routers import approvals, auth, documents, runs, workspaces
@@ -16,9 +18,21 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 if not settings.is_production:
     Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title=settings.APP_NAME, version="0.1.0", description="Private, grounded AI knowledge workspace")
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
-                   allow_methods=["GET", "POST", "DELETE", "OPTIONS"], allow_headers=["*"])
+app = FastAPI(
+    title=settings.APP_NAME,
+    version="0.2.0",
+    description="Private, grounded AI knowledge workspace",
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(workspaces.router, prefix=settings.API_V1_PREFIX)
 app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
@@ -32,6 +46,13 @@ async def request_context(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Process-Time-Ms"] = str(round((time.perf_counter() - started) * 1000, 2))
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.url.path.startswith(settings.API_V1_PREFIX):
+        response.headers["Cache-Control"] = "no-store"
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 
@@ -54,4 +75,4 @@ def ready(db=Depends(get_db)):
 
 @app.get("/")
 def root():
-    return {"name": settings.APP_NAME, "version": "0.1.0", "docs": "/docs"}
+    return {"name": settings.APP_NAME, "version": app.version, "docs": None if settings.is_production else "/docs"}
