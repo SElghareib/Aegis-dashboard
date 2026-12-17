@@ -201,12 +201,12 @@ export default function WorkspaceApp() {
   }, [refresh, checkHealth]);
 
   async function acceptAuthentication(me: User) {
-    setUser(me);
     const spaces = await api.workspaces();
     setWorkspaces(spaces);
     setWorkspace(spaces[0] || null);
     if (spaces[0]) await refresh(spaces[0].id);
     await checkHealth();
+    setUser(me);
   }
 
   async function createWorkspace(name: string, description: string) {
@@ -372,7 +372,7 @@ export default function WorkspaceApp() {
           <ChevronDown className="select-chevron" size={14} />
         </div>
         <nav className="primary-nav" aria-label="Main navigation">
-          {viewItems.map(item => <button key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}><item.icon size={17} /><span>{item.label}</span>{item.id === "governance" && pending > 0 && <b>{pending}</b>}</button>)}
+          {viewItems.map(item => <button key={item.id} aria-label={item.id === "governance" ? "Governance" : item.label} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}><item.icon size={17} /><span>{item.label}</span>{item.id === "governance" && pending > 0 && <b>{pending}</b>}</button>)}
         </nav>
         <div className="sidebar-bottom">
           <div className="privacy-card"><div><ShieldCheck size={16} /><span>Private workspace</span></div><p>Documents stay in this deployment. Answers are deterministic and source-backed.</p></div>
@@ -422,7 +422,7 @@ export default function WorkspaceApp() {
                   <form onSubmit={ask}>
                     <label className="field"><span>Your question</span><textarea rows={4} value={query} onChange={event => setQuery(event.target.value)} placeholder="What does our refund policy say about…" minLength={3} maxLength={2000} required /></label>
                     <div className="prompt-chips"><span>Try:</span>{["What is the refund window?", "How is access controlled?", "What evidence is required?"].map(prompt => <button type="button" key={prompt} onClick={() => setQuery(prompt)}>{prompt}</button>)}</div>
-                    <div className="ask-footer"><label className="approval-toggle"><input type="checkbox" checked={requestAction} onChange={event => setRequestAction(event.target.checked)} /><span><strong>Require approval to export</strong><small>A reviewer must approve before a download is available.</small></span></label><button className="button primary ask-button" disabled={busy || !query.trim() || documents.length === 0}>{busy ? <><Loader2 size={16} className="spin" />Searching…</> : <>Get grounded answer <ArrowUpRight size={16} /></>}</button></div>
+                    <div className="ask-footer"><label className="approval-toggle"><input aria-label="Require approval before exporting this summary" type="checkbox" checked={requestAction} onChange={event => setRequestAction(event.target.checked)} /><span><strong>Require approval to export</strong><small>A reviewer must approve before a download is available.</small></span></label><button className="button primary ask-button" disabled={busy || !query.trim() || documents.length === 0}>{busy ? <><Loader2 size={16} className="spin" />Searching…</> : <>Get grounded answer <ArrowUpRight size={16} /></>}</button></div>
                   </form>
                   {latest ? <div className="latest-answer">
                     <div className="answer-topline"><span className="eyebrow">Latest answer · Run #{latest.id}</span><Status value={latest.status} /></div>
@@ -448,7 +448,6 @@ export default function WorkspaceApp() {
                 <div className="section-heading library-heading"><div><span className="eyebrow">Source library</span><h2>Documents</h2><p>UTF-8 TXT, Markdown, and CSV · Maximum 1 MiB per file</p></div><button className="button primary" onClick={() => fileRef.current?.click()} disabled={uploading}>{uploading ? <><Loader2 size={15} className="spin" />Indexing…</> : <><Upload size={15} />Upload document</>}</button></div>
                 <div className="toolbar"><div className="search-field"><Search size={16} /><input aria-label="Search documents" placeholder="Search by filename…" value={documentSearch} onChange={event => setDocumentSearch(event.target.value)} /><kbd>/</kbd></div><span>{filteredDocuments.length} of {documents.length} documents</span></div>
                 {filteredDocuments.length ? <div className="document-table"><div className="table-head"><span>Document</span><span>Size</span><span>Added</span><span>Status</span><span /></div>{filteredDocuments.map(document => <div className="document-row" key={document.id}><div className="document-name"><div className="file-icon"><FileText size={17} /></div><div><strong>{document.filename}</strong><small>{document.content_type}</small></div></div><span>{(document.size_bytes / 1024).toFixed(1)} KB</span><span>{formatDate(document.created_at, true)}</span><Status value={document.status} /><button className="icon-button danger-icon" aria-label={`Delete ${document.filename}`} title="Delete document" onClick={() => void removeDocument(document)}><Trash2 size={16} /></button></div>)}</div> : <EmptyState icon={Search} title={documentSearch ? "No matching documents" : "Your library is empty"} detail={documentSearch ? "Try a shorter filename or clear the search." : "Upload your first source. Aegis will validate it, split it into chunks, and index it for retrieval."} action={!documentSearch ? <button className="button primary" onClick={() => fileRef.current?.click()}><Upload size={15} />Choose a document</button> : <button className="button secondary" onClick={() => setDocumentSearch("")}>Clear search</button>} />}
-                <input ref={fileRef} type="file" className="visually-hidden" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" onChange={event => void upload(event.target.files?.[0])} />
               </section>
             )}
 
@@ -478,8 +477,9 @@ export default function WorkspaceApp() {
         </div>
       </main>
 
+      <input ref={fileRef} type="file" className="visually-hidden" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" onChange={event => void upload(event.target.files?.[0])} />
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {viewItems.map(item => <button key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}><item.icon size={18} /><span>{item.shortLabel}</span>{item.id === "governance" && pending > 0 && <i>{pending}</i>}</button>)}
+        {viewItems.map(item => <button key={item.id} aria-label={item.id === "governance" ? "Governance" : item.label} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}><item.icon size={18} /><span>{item.shortLabel}</span>{item.id === "governance" && pending > 0 && <i>{pending}</i>}</button>)}
       </nav>
       {workspaceDialog && <WorkspaceModal initialName={user.full_name ? `${user.full_name.split(" ")[0]}'s workspace` : "New workspace"} onClose={() => setWorkspaceDialog(false)} onCreate={(name, description) => void createWorkspace(name, description)} busy={workspaceBusy} />}
     </div>
