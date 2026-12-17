@@ -98,3 +98,32 @@ def test_no_relevant_answer_is_honest(client):
     response = client.post("/api/v1/runs", headers=owner, json={"workspace_id": wid, "query": "quantum teleportation"})
     assert response.json()["sources"] == []
     assert "could not find" in response.json()["answer"]
+
+
+def test_upload_rejects_mismatched_filename_and_media_type(client):
+    register(client)
+    owner = login(client)
+    wid = workspace_id(client, owner)
+
+    # A text MIME type must not make an unsupported extension acceptable.
+    disguised_binary = client.post(
+        f"/api/v1/knowledge/{wid}/documents",
+        headers=owner,
+        files={"file": ("payload.exe", io.BytesIO(b"not executable but unsupported"), "text/plain")},
+    )
+    assert disguised_binary.status_code == 415
+
+    # A supported extension must not override an unsupported declared media type.
+    disguised_pdf = client.post(
+        f"/api/v1/knowledge/{wid}/documents",
+        headers=owner,
+        files={"file": ("policy.txt", io.BytesIO(b"not a text upload"), "application/pdf")},
+    )
+    assert disguised_pdf.status_code == 415
+
+    markdown = client.post(
+        f"/api/v1/knowledge/{wid}/documents",
+        headers=owner,
+        files={"file": ("policy.md", io.BytesIO(b"# Refund policy"), "text/markdown")},
+    )
+    assert markdown.status_code == 201, markdown.text
