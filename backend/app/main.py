@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from .core.config import get_settings
 from .core.database import Base, engine, get_db
-from .routers import auth, documents, runs, workspaces
+from .routers import approvals, auth, documents, runs, workspaces
 
 settings = get_settings()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -23,6 +23,7 @@ app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(workspaces.router, prefix=settings.API_V1_PREFIX)
 app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
 app.include_router(runs.router, prefix=settings.API_V1_PREFIX)
+app.include_router(approvals.router, prefix=settings.API_V1_PREFIX)
 
 
 @app.middleware("http")
