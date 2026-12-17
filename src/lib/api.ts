@@ -71,7 +71,14 @@ export const api = {
     request<unknown>("/auth/register", { method: "POST", body: JSON.stringify({ email, password, full_name }) }),
   me: () => request<import("./types").User>("/auth/me"),
   workspaces: () => request<import("./types").Workspace[]>("/workspaces"),
-  createWorkspace: (name: string) => request<import("./types").Workspace>("/workspaces", { method: "POST", body: JSON.stringify({ name }) }),
+  createWorkspace: (name: string, description: string | null = null) => request<import("./types").Workspace>("/workspaces", { method: "POST", body: JSON.stringify({ name, description }) }),
+  health: async () => {
+    let response: Response;
+    try { response = await fetch(`${API_URL}/health/ready`, { cache: "no-store" }); }
+    catch { throw new ApiError("Cannot reach the Aegis API.", 0); }
+    if (!response.ok) throw new ApiError("Aegis API is not ready.", response.status);
+    return response.json() as Promise<{ status: string }>;
+  },
   documents: (id: number) => request<import("./types").DocumentItem[]>(`/knowledge/${id}/documents`),
   upload: (id: number, file: File) => { const body = new FormData(); body.append("file", file); return request<import("./types").DocumentItem>(`/knowledge/${id}/documents`, { method: "POST", body }); },
   deleteDocument: (id: number) => request<void>(`/knowledge/documents/${id}`, { method: "DELETE" }),
