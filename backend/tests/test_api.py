@@ -50,6 +50,7 @@ def test_end_to_end_document_answer_approval_audit(client):
     assert "refund-policy.txt" in exported.text
     assert "Status: approved" in exported.text
     assert 'attachment; filename="aegis-run-' in exported.headers["content-disposition"]
+    assert exported.headers["cache-control"] == "no-store"
 
     events = client.get(f"/api/v1/workspaces/{wid}/audit", headers=owner).json()
     assert {"document.indexed", "run.created", "approval.approved", "approval.exported"}.issubset(
