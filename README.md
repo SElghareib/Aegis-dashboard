@@ -127,6 +127,7 @@ Tests cover authentication, transactional registration, cross-tenant denial, upl
 | GET | `/api/v1/workspaces/{id}/runs` | Recent answer history |
 | GET | `/api/v1/workspaces/{id}/approvals` | Approval queue (admin+) |
 | POST | `/api/v1/approvals/{id}/decision` | Approve/reject (admin+) |
+| GET | `/api/v1/approvals/{id}/export` | Download the grounded summary after approval (workspace member+) |
 | GET | `/api/v1/workspaces/{id}/audit` | Audit trail (admin+) |
 | GET | `/health/live`, `/health/ready` | Liveness/readiness |
 
@@ -137,6 +138,8 @@ Tests cover authentication, transactional registration, cross-tenant denial, upl
 - Cross-workspace object IDs are denied.
 - Viewer/member/admin/owner role hierarchy is centralized in one dependency.
 - Admins cannot approve their own request unless they are the workspace owner.
+- Approved summary downloads re-check workspace membership and approval status; rejected or pending requests cannot be exported.
+- Each successful export is recorded as an `approval.exported` audit event.
 - Upload type and size are validated; only UTF-8 text formats are accepted.
 - Production startup rejects the default secret key.
 - Audit events never store document content or credentials.
