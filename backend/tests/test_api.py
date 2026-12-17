@@ -194,3 +194,11 @@ def test_successful_login_clears_failed_attempts(client):
     )
     assert successful.status_code == 200
     assert successful.json()["access_token"]
+
+    # A successful sign-in resets this address/account throttle window.
+    for _ in range(4):
+        response = client.post(
+            "/api/v1/auth/login",
+            data={"username": "owner@example.com", "password": "incorrect-password"},
+        )
+        assert response.status_code == 401
