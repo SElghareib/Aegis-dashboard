@@ -23,7 +23,7 @@ Next.js + TypeScript UI
         ▼
 FastAPI API ── authorization ── workspace-scoped queries
         │
-        ├── SQLAlchemy models (users, memberships, documents, chunks, runs, approvals, audit)
+        ├── SQLAlchemy models (users, login attempts, memberships, documents, chunks, runs, approvals, audit)
         ├── TF-IDF retrieval + extractive answer composition
         └── SQLite locally / PostgreSQL in deployed environments
 ```
@@ -86,7 +86,7 @@ npx --prefix e2e playwright install --with-deps chromium
 npm --prefix e2e test
 ```
 
-The Playwright suite runs the complete register → upload → cited answer → approval workflow on desktop and mobile viewports.
+The responsive workspace includes searchable source and answer libraries, citation details, workspace switching, an approval queue, and an audit timeline. The Playwright suite runs the complete register → upload → cited answer → approval → download workflow on desktop and a phone-width touch viewport.
 
 ## Verification
 
@@ -111,7 +111,7 @@ npm run typecheck
 npm run build
 ```
 
-CI enforces Python and npm dependency audits, backend lint/tests, migration round-trips, retrieval evaluation, frontend lint/type-check/build, responsive browser E2E, and Docker Compose configuration validation on pull requests.
+CI enforces Python and npm dependency audits, backend lint/tests, migration round-trips, retrieval evaluation, frontend lint/type-check/build, responsive browser E2E, Docker Compose configuration, and a full Compose build/startup smoke test on pull requests.
 
 Tests cover authentication, transactional registration, cross-tenant denial, upload validation, real retrieval, cited answers, approval transitions, double-review prevention, audit events, and honest no-result behavior.
 
@@ -137,7 +137,7 @@ Tests cover authentication, transactional registration, cross-tenant denial, upl
 
 ## Security model
 
-- Passwords are bcrypt-hashed; JWTs expire and are verified against the active user.
+- Passwords are bcrypt-hashed; JWTs expire and are verified against the active user. Failed sign-ins are throttled to five attempts per 15-minute window for each keyed client/account fingerprint.
 - Workspace membership is checked on every resource operation.
 - Cross-workspace object IDs are denied.
 - Viewer/member/admin/owner role hierarchy is centralized in one dependency.

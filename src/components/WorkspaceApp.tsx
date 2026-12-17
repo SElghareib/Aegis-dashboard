@@ -1,28 +1,59 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { Activity, ArrowUp, BookOpen, CheckCircle2, Database, Download, FileText, LayoutDashboard, LogOut, Plus, ScrollText, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity, AlertCircle, ArrowUpRight, BookOpen, Check, CheckCircle2, ChevronDown,
+  Clock3, Database, Download, FileText, History, LayoutDashboard, Loader2, LogOut,
+  Plus, Search, ShieldCheck, Sparkles, Trash2, Upload, X, XCircle,
+} from "lucide-react";
 import { api, ApiError, getToken, setToken } from "@/lib/api";
 import type { Approval, AuditEvent, DocumentItem, Run, User, Workspace } from "@/lib/types";
 
 type View = "overview" | "knowledge" | "runs" | "governance";
-const viewItems: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "knowledge", label: "Knowledge", icon: BookOpen },
-  { id: "runs", label: "Answer history", icon: Activity },
-  { id: "governance", label: "Governance", icon: ShieldCheck },
+const viewItems: { id: View; label: string; shortLabel: string; icon: typeof LayoutDashboard }[] = [
+  { id: "overview", label: "Overview", shortLabel: "Home", icon: LayoutDashboard },
+  { id: "knowledge", label: "Knowledge", shortLabel: "Files", icon: BookOpen },
+  { id: "runs", label: "Answer history", shortLabel: "History", icon: History },
+  { id: "governance", label: "Governance", shortLabel: "Review", icon: ShieldCheck },
 ];
 
+function formatDate(value: string, compact = false) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Unknown date";
+  return compact ? date.toLocaleDateString() : date.toLocaleString();
+}
+
 function Brand() {
-  return <div className="brand"><div className="brand-mark"><ShieldCheck size={19} /></div><span>AEGIS</span><span className="mobile-brand eyebrow">AI WORKSPACE</span></div>;
+  return (
+    <div className="brand">
+      <div className="brand-mark"><ShieldCheck size={19} strokeWidth={2.2} /></div>
+      <div><strong>AEGIS</strong><span>PRIVATE KNOWLEDGE</span></div>
+    </div>
+  );
 }
 
 function Status({ value }: { value: string }) {
-  const tone = ["indexed", "completed", "approved", "active"].includes(value) ? "good" : ["pending", "waiting_approval"].includes(value) ? "warn" : ["failed", "rejected"].includes(value) ? "bad" : "";
-  return <span className={`badge ${tone}`}>{value.replaceAll("_", " ")}</span>;
+  const normalized = value.toLowerCase();
+  const tone = ["indexed", "completed", "approved", "active", "ready"].includes(normalized)
+    ? "good"
+    : ["pending", "waiting_approval", "processing"].includes(normalized)
+      ? "warn"
+      : ["failed", "rejected", "error"].includes(normalized) ? "bad" : "neutral";
+  return <span className={`status-pill ${tone}`}><i />{value.replaceAll("_", " ")}</span>;
 }
 
-function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void }) {
+function Notice({ kind, children, onClose }: { kind: "success" | "error" | "info"; children: React.ReactNode; onClose?: () => void }) {
+  const Icon = kind === "success" ? CheckCircle2 : kind === "error" ? AlertCircle : Activity;
+  return (
+    <div className={`notice ${kind}`} role={kind === "error" ? "alert" : "status"}>
+      <Icon size={17} />
+      <div>{children}</div>
+      {onClose && <button className="icon-button notice-close" onClick={onClose} aria-label="Dismiss notification"><X size={15} /></button>}
+    </div>
+  );
+}
+
+function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => Promise<void> | void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,30 +62,79 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError("");
+    event.preventDefault();
+    setBusy(true);
+    setError("");
     try {
-      if (mode === "register") await api.register(email, password, name);
+      if (mode === "register") await api.register(email, password, name.trim());
       const result = await api.login(email, password);
       setToken(result.access_token);
-      onAuthenticated(await api.me());
+      await onAuthenticated(await api.me());
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Authentication failed");
-    } finally { setBusy(false); }
+      setToken(null);
+      setError(cause instanceof ApiError ? cause.message : "Authentication failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return <main className="auth-wrap"><section className="panel auth">
-    <Brand />
-    <p className="muted" style={{ lineHeight: 1.6, margin: "18px 0 24px" }}>Your team&apos;s knowledge, with answers you can trace and actions you can govern.</p>
-    <div className="tabs"><button className={mode === "login" ? "active" : ""} onClick={() => setMode("login")}>Sign in</button><button className={mode === "register" ? "active" : ""} onClick={() => setMode("register")}>Create account</button></div>
-    <form onSubmit={submit}>
-      {mode === "register" && <label className="field">Full name<input value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></label>}
-      <label className="field">Work email<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required /></label>
-      <label className="field">Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={10} required /></label>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="btn primary" style={{ width: "100%", marginTop: 8 }} disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in to Aegis" : "Create secure workspace"}</button>
-    </form>
-    <p className="muted" style={{ fontSize: 12, marginTop: 22 }}>Passwords require at least 10 characters. Local mode uses deterministic retrieval; no document content leaves your deployment.</p>
-  </section></main>;
+  return (
+    <main className="auth-screen">
+      <div className="auth-backdrop" />
+      <section className="auth-card">
+        <Brand />
+        <div className="auth-intro">
+          <span className="eyebrow">Grounded intelligence, under your control</span>
+          <h1>Knowledge you can<br /><em>verify.</em></h1>
+          <p>Search private documents, inspect the evidence behind every answer, and keep sensitive actions behind human review.</p>
+        </div>
+        <div className="auth-tabs" role="tablist" aria-label="Authentication">
+          <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setError(""); }}>Sign in</button>
+          <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "active" : ""} onClick={() => { setMode("register"); setError(""); }}>Create account</button>
+        </div>
+        <form onSubmit={submit} className="auth-form">
+          {mode === "register" && <label className="field"><span>Full name</span><input value={name} onChange={event => setName(event.target.value)} autoComplete="name" maxLength={120} required /></label>}
+          <label className="field"><span>Work email</span><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
+          <label className="field"><span>Password</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={10} maxLength={128} required /></label>
+          {error && <Notice kind="error">{error}</Notice>}
+          <button className="button primary full-width" disabled={busy}>{busy ? <><Loader2 className="spin" size={16} /> Please wait</> : mode === "login" ? "Sign in to Aegis" : "Create secure workspace"}<ArrowUpRight size={16} /></button>
+        </form>
+        <div className="auth-foot"><ShieldCheck size={14} /> Local-first retrieval. Your documents stay in your deployment.</div>
+      </section>
+    </main>
+  );
+}
+
+function Metric({ label, value, note, icon: Icon, tone = "mint" }: { label: string; value: string | number; note: string; icon: typeof Database; tone?: string }) {
+  return (
+    <article className="metric-card">
+      <div className={`metric-icon ${tone}`}><Icon size={18} /></div>
+      <span className="metric-label">{label}</span>
+      <strong>{value}</strong>
+      <small>{note}</small>
+    </article>
+  );
+}
+
+function EmptyState({ icon: Icon, title, detail, action }: { icon: typeof FileText; title: string; detail: string; action?: React.ReactNode }) {
+  return <div className="empty-state"><div className="empty-icon"><Icon size={22} /></div><strong>{title}</strong><p>{detail}</p>{action}</div>;
+}
+
+function WorkspaceModal({ initialName, onClose, onCreate, busy }: { initialName: string; onClose: () => void; onCreate: (name: string, description: string) => void; busy: boolean }) {
+  const [name, setName] = useState(initialName);
+  const [description, setDescription] = useState("");
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title">
+        <div className="section-heading"><div><span className="eyebrow">Organize your knowledge</span><h2 id="workspace-dialog-title">New workspace</h2></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
+        <form onSubmit={event => { event.preventDefault(); onCreate(name.trim(), description.trim()); }} className="modal-form">
+          <label className="field"><span>Workspace name</span><input autoFocus value={name} onChange={event => setName(event.target.value)} maxLength={120} required /></label>
+          <label className="field"><span>Description <small>Optional</small></span><textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} maxLength={1000} placeholder="What knowledge belongs here?" /></label>
+          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button className="button primary" disabled={busy || !name.trim()}>{busy ? <Loader2 className="spin" size={15} /> : <Plus size={15} />}Create workspace</button></div>
+        </form>
+      </section>
+    </div>
+  );
 }
 
 export default function WorkspaceApp() {
@@ -67,77 +147,174 @@ export default function WorkspaceApp() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const [governanceNotice, setGovernanceNotice] = useState("");
   const [query, setQuery] = useState("");
   const [requestAction, setRequestAction] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [documentSearch, setDocumentSearch] = useState("");
+  const [runSearch, setRunSearch] = useState("");
+  const [workspaceDialog, setWorkspaceDialog] = useState(false);
+  const [apiConnected, setApiConnected] = useState<boolean | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async (id: number) => {
     const [docs, history] = await Promise.all([api.documents(id), api.runs(id)]);
-    setDocuments(docs); setRuns(history);
+    setDocuments(docs);
+    setRuns(history);
     const [pending, events] = await Promise.allSettled([api.approvals(id), api.audit(id)]);
+    const denied = [pending, events].some(result => result.status === "rejected" && result.reason instanceof ApiError && result.reason.status === 403);
+    setGovernanceNotice(denied ? "Governance details require an administrator or owner role." : "");
     setApprovals(pending.status === "fulfilled" ? pending.value : []);
     setAudit(events.status === "fulfilled" ? events.value : []);
   }, []);
 
+  const checkHealth = useCallback(async () => {
+    try { await api.health(); setApiConnected(true); }
+    catch { setApiConnected(false); }
+  }, []);
+
   useEffect(() => {
+    let active = true;
     async function boot() {
       if (!getToken()) { setBooting(false); return; }
       try {
-        const me = await api.me(); setUser(me);
-        const spaces = await api.workspaces(); setWorkspaces(spaces); setWorkspace(spaces[0] || null);
+        const me = await api.me();
+        const spaces = await api.workspaces();
+        if (!active) return;
+        setUser(me);
+        setWorkspaces(spaces);
+        setWorkspace(spaces[0] || null);
         if (spaces[0]) await refresh(spaces[0].id);
-      } catch { setToken(null); }
-      finally { setBooting(false); }
+        await checkHealth();
+      } catch {
+        setToken(null);
+      } finally {
+        if (active) setBooting(false);
+      }
     }
     void boot();
-  }, [refresh]);
+    return () => { active = false; };
+  }, [refresh, checkHealth]);
 
-  async function createWorkspace() {
-    const name = window.prompt("Workspace name");
-    if (!name?.trim()) return;
-    try { const created = await api.createWorkspace(name.trim()); setWorkspaces(await api.workspaces()); setWorkspace(created); await refresh(created.id); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not create workspace"); }
+  async function acceptAuthentication(me: User) {
+    const spaces = await api.workspaces();
+    setWorkspaces(spaces);
+    setWorkspace(spaces[0] || null);
+    if (spaces[0]) await refresh(spaces[0].id);
+    await checkHealth();
+    setUser(me);
+  }
+
+  async function createWorkspace(name: string, description: string) {
+    setWorkspaceBusy(true);
+    setError("");
+    try {
+      const created = await api.createWorkspace(name, description || null);
+      const spaces = await api.workspaces();
+      setWorkspaces(spaces);
+      setWorkspace(created);
+      await refresh(created.id);
+      setView("overview");
+      setWorkspaceDialog(false);
+      setSuccess("Workspace created.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create workspace");
+    } finally {
+      setWorkspaceBusy(false);
+    }
   }
 
   async function selectWorkspace(id: number) {
     const selected = workspaces.find(item => item.id === id);
     if (!selected) return;
-    setWorkspace(selected); setError(""); setView("overview");
-    try { await refresh(id); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load workspace"); }
+    setWorkspace(selected);
+    setError("");
+    setSuccess("");
+    setDocumentSearch("");
+    setRunSearch("");
+    setWorkspaceBusy(true);
+    try {
+      await refresh(id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load workspace");
+    } finally {
+      setWorkspaceBusy(false);
+    }
   }
 
   async function upload(file: File | undefined) {
     if (!file || !workspace) return;
-    setUploading(true); setError("");
-    try { await api.upload(workspace.id, file); await refresh(workspace.id); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Upload failed"); }
-    finally { setUploading(false); if (fileRef.current) fileRef.current.value = ""; }
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!["txt", "md", "csv"].includes(extension || "")) {
+      setError("Choose a UTF-8 TXT, Markdown, or CSV file.");
+      return;
+    }
+    if (file.size > 1_048_576) {
+      setError("The file is larger than the 1 MiB upload limit.");
+      return;
+    }
+    setUploading(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api.upload(workspace.id, file);
+      await refresh(workspace.id);
+      setSuccess(`${file.name} was indexed successfully.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Upload failed");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
   }
 
-  async function removeDocument(id: number) {
-    if (!workspace || !window.confirm("Delete this document and its indexed chunks?")) return;
-    try { await api.deleteDocument(id); await refresh(workspace.id); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Delete failed"); }
+  async function removeDocument(document: DocumentItem) {
+    if (!workspace || !window.confirm(`Delete “${document.filename}” and its indexed chunks?`)) return;
+    setError("");
+    try {
+      await api.deleteDocument(document.id);
+      await refresh(workspace.id);
+      setSuccess(`${document.filename} was removed.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Delete failed");
+    }
   }
 
   async function ask(event: FormEvent) {
     event.preventDefault();
-    if (!workspace || !query.trim()) return;
-    setBusy(true); setError("");
-    try { await api.ask(workspace.id, query.trim(), requestAction); setQuery(""); await refresh(workspace.id); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Request failed"); }
-    finally { setBusy(false); }
+    if (!workspace || !query.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api.ask(workspace.id, query.trim(), requestAction);
+      setQuery("");
+      await refresh(workspace.id);
+      setSuccess(requestAction ? "Answer saved. An authorized reviewer must approve the export." : "Grounded answer added to history.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Request failed");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function decide(approval: Approval, approved: boolean) {
-    try { await api.decide(approval.id, approved); if (workspace) await refresh(workspace.id); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Decision failed"); }
+    setError("");
+    try {
+      await api.decide(approval.id, approved);
+      if (workspace) await refresh(workspace.id);
+      setSuccess(approved ? "Approval recorded. The summary is now available to workspace members." : "Request rejected. No export was created.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Decision failed");
+    }
   }
 
   async function exportSummary(approval: Approval) {
+    setError("");
     try {
       const blob = await api.exportSummary(approval.id);
       const url = URL.createObjectURL(blob);
@@ -148,60 +325,164 @@ export default function WorkspaceApp() {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setSuccess("Approved summary downloaded.");
+      if (workspace) await refresh(workspace.id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Export failed");
     }
   }
 
-  function logout() { setToken(null); setUser(null); setWorkspace(null); setDocuments([]); setRuns([]); setApprovals([]); setAudit([]); }
-
-  if (booting) return <main className="auth-wrap"><div className="muted">Initializing secure workspace…</div></main>;
-  if (!user) return <AuthScreen onAuthenticated={async me => { setUser(me); const spaces = await api.workspaces(); setWorkspaces(spaces); setWorkspace(spaces[0] || null); if (spaces[0]) await refresh(spaces[0].id); }} />;
+  function logout() {
+    setToken(null);
+    setUser(null);
+    setWorkspace(null);
+    setWorkspaces([]);
+    setDocuments([]);
+    setRuns([]);
+    setApprovals([]);
+    setAudit([]);
+    setView("overview");
+  }
 
   const pending = approvals.filter(item => item.status === "pending").length;
   const latest = runs[0];
-  return <div className="shell">
-    <aside className="sidebar">
-      <Brand />
-      <nav className="nav" aria-label="Main navigation">{viewItems.map(item => <button key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)}><item.icon size={17} />{item.label}</button>)}</nav>
-      <div className="user-box" style={{ marginTop: "auto" }}>
-        <p className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Signed in as</p><p style={{ fontSize: 13, wordBreak: "break-all" }}>{user.email}</p>
-        <button className="btn" style={{ marginTop: 14, width: "100%" }} onClick={logout}><LogOut size={15} style={{ display: "inline", marginRight: 7 }} />Sign out</button>
-      </div>
-    </aside>
-    <main className="main">
-      <header className="topbar"><div><span className="eyebrow">Workspace</span><select aria-label="Active workspace" style={{ width: "auto", minWidth: 210, border: 0, background: "transparent", padding: "3px 0", fontWeight: 600 }} value={workspace?.id || ""} onChange={e => void selectWorkspace(Number(e.target.value))}>{workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="row" style={{ gap: 8 }}><select aria-label="Current view" style={{ width: "auto" }} value={view} onChange={e => setView(e.target.value as View)}>{viewItems.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select><button className="btn" aria-label="Sign out" onClick={logout}><LogOut size={15} /></button><button className="btn" onClick={() => void createWorkspace()}><Plus size={15} style={{ display: "inline", marginRight: 6 }} />New workspace</button></div></header>
-      <div className="content">
-        <div className="row"><div><span className="eyebrow">Grounded intelligence</span><h1>{view === "overview" ? "Knowledge you can verify." : viewItems.find(item => item.id === view)?.label}</h1><p className="muted" style={{ margin: 0 }}>{workspace?.description || "Ask questions across indexed documents. Every answer links back to its source."}</p></div></div>
-        {error && <p className="error" role="alert" style={{ marginTop: 18 }}>{error}</p>}
-        <section className="grid metrics" aria-label="Workspace metrics">
-          <div className="panel metric"><span className="muted">Indexed documents</span><strong>{documents.length}</strong><span className="muted" style={{ fontSize: 12 }}>Local text retrieval</span></div>
-          <div className="panel metric"><span className="muted">Questions answered</span><strong>{runs.length}</strong><span className="muted" style={{ fontSize: 12 }}>Cited source passages</span></div>
-          <div className="panel metric"><span className="muted">Pending approvals</span><strong>{pending}</strong><span className="muted" style={{ fontSize: 12 }}>Human review required</span></div>
-          <div className="panel metric"><span className="muted">System status</span><strong style={{ color: "var(--accent)", fontSize: 22 }}>Operational</strong><span className="muted" style={{ fontSize: 12 }}>API-backed workspace</span></div>
-        </section>
+  const filteredDocuments = useMemo(() => {
+    const term = documentSearch.trim().toLowerCase();
+    return documents.filter(item => !term || item.filename.toLowerCase().includes(term));
+  }, [documents, documentSearch]);
+  const filteredRuns = useMemo(() => {
+    const term = runSearch.trim().toLowerCase();
+    return runs.filter(item => !term || item.query.toLowerCase().includes(term) || (item.answer || "").toLowerCase().includes(term));
+  }, [runs, runSearch]);
 
-        {view === "overview" && <div className="grid two-col">
-          <section className="panel pad"><div className="row" style={{ marginBottom: 18 }}><h2>Ask your knowledge base</h2><Database size={18} className="muted" /></div>
-            <form onSubmit={ask}><label className="field">Question<textarea rows={5} value={query} onChange={e => setQuery(e.target.value)} placeholder="What does our policy say about…" minLength={3} maxLength={2000} required /></label>
-              <label className="muted" style={{ display: "flex", gap: 9, alignItems: "center", fontSize: 13, marginBottom: 16 }}><input type="checkbox" checked={requestAction} onChange={e => setRequestAction(e.target.checked)} style={{ width: "auto" }} />Require approval before exporting this summary</label>
-              <button className="btn primary" disabled={busy || !query.trim()}>{busy ? "Retrieving…" : "Get grounded answer"}<ArrowUp size={16} style={{ display: "inline", marginLeft: 8 }} /></button>
-            </form>
-            {latest && <div style={{ marginTop: 24, paddingTop: 22, borderTop: "1px solid var(--line)" }}><div className="row"><h2>Latest answer</h2><Status value={latest.status} /></div><p className="muted" style={{ fontSize: 13 }}>{latest.query}</p><p className="answer">{latest.answer}</p>{latest.sources.map((source, index) => <div className="source" key={`${source.document_id}-${source.chunk_index}`} style={{ marginTop: 10 }}><strong>{source.document_name}</strong> · chunk {source.chunk_index + 1} · relevance {source.score.toFixed(3)}<br />{source.excerpt}{index === 0 ? "…" : ""}</div>)}</div>}
-            {!latest && <div className="empty">Upload a document, then ask a question to see a cited answer here.</div>}
-          </section>
-          <section className="panel pad"><div className="row" style={{ marginBottom: 18 }}><h2>Knowledge sources</h2><button className="btn" onClick={() => fileRef.current?.click()} disabled={uploading}><Upload size={15} style={{ display: "inline", marginRight: 6 }} />{uploading ? "Indexing…" : "Upload"}</button><input ref={fileRef} type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" hidden onChange={e => void upload(e.target.files?.[0])} /></div>
-            {documents.length === 0 ? <div className="empty"><FileText size={28} style={{ margin: "0 auto 12px" }} /><br />No documents yet.<br />Add a policy, FAQ, or product note.</div> : documents.map(document => <div className="list-item row" key={document.id}><div><strong style={{ fontSize: 14 }}>{document.filename}</strong><p className="muted" style={{ fontSize: 12, margin: "4px 0 0" }}>{(document.size_bytes / 1024).toFixed(1)} KB · {new Date(document.created_at).toLocaleDateString()}</p></div><div className="row" style={{ gap: 7 }}><Status value={document.status} /><button className="btn danger" aria-label={`Delete ${document.filename}`} onClick={() => void removeDocument(document.id)}><Trash2 size={14} /></button></div></div>)}
-          </section>
-        </div>}
+  if (booting) {
+    return <main className="boot-screen"><div className="boot-mark"><ShieldCheck size={22} /></div><span className="eyebrow">Aegis workspace</span><strong>Opening your private workspace…</strong><div className="boot-bar"><i /></div></main>;
+  }
+  if (!user) return <AuthScreen onAuthenticated={acceptAuthentication} />;
 
-        {view === "knowledge" && <section className="panel pad"><div className="row" style={{ marginBottom: 12 }}><h2>Indexed knowledge</h2><button className="btn primary" onClick={() => fileRef.current?.click()}><Upload size={15} style={{ display: "inline", marginRight: 6 }} />Upload document</button><input ref={fileRef} type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" hidden onChange={e => void upload(e.target.files?.[0])} /></div><p className="muted" style={{ fontSize: 13 }}>Supported: UTF-8 TXT, Markdown, CSV. Maximum 1 MiB. Files are chunked and indexed on upload.</p>{documents.map(document => <div className="list-item row" key={document.id}><div><strong>{document.filename}</strong><p className="muted" style={{ fontSize: 12, margin: "4px 0 0" }}>{document.content_type} · {document.size_bytes.toLocaleString()} bytes</p></div><div className="row"><Status value={document.status} /><button className="btn danger" onClick={() => void removeDocument(document.id)}>Delete</button></div></div>)}{documents.length === 0 && <div className="empty">Your indexed documents will appear here.</div>}</section>}
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <Brand />
+        <div className="workspace-label">WORKSPACE</div>
+        <div className="workspace-select-wrap">
+          <select aria-label="Active workspace" value={workspace?.id || ""} onChange={event => void selectWorkspace(Number(event.target.value))}>
+            {workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          <ChevronDown className="select-chevron" size={14} />
+        </div>
+        <nav className="primary-nav" aria-label="Main navigation">
+          {viewItems.map(item => <button key={item.id} aria-label={item.id === "governance" ? "Governance" : item.label} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}><item.icon size={17} /><span>{item.label}</span>{item.id === "governance" && pending > 0 && <b>{pending}</b>}</button>)}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="privacy-card"><div><ShieldCheck size={16} /><span>Private workspace</span></div><p>Documents stay in this deployment. Answers are deterministic and source-backed.</p></div>
+          <div className="account-card"><div className="avatar">{(user.full_name || user.email).slice(0, 1).toUpperCase()}</div><div className="account-copy"><strong>{user.full_name || "Workspace user"}</strong><span>{user.email}</span></div><button className="icon-button" onClick={logout} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div>
+        </div>
+      </aside>
 
-        {view === "runs" && <section className="panel pad"><h2 style={{ marginBottom: 10 }}>Answer history</h2>{runs.length === 0 && <div className="empty">No questions have been asked in this workspace.</div>}{runs.map(run => <article className="list-item" key={run.id}><div className="row"><strong>{run.query}</strong><Status value={run.status} /></div><p className="answer" style={{ fontSize: 14 }}>{run.answer}</p><p className="muted" style={{ fontSize: 12 }}>{run.sources.length} sources · {new Date(run.created_at).toLocaleString()}</p></article>)}</section>}
+      <main className="main-panel">
+        <header className="topbar">
+          <div className="mobile-brand"><Brand /></div>
+          <div className="mobile-workspace-select"><select aria-label="Active workspace" value={workspace?.id || ""} onChange={event => void selectWorkspace(Number(event.target.value))}>{workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
+          <div className="topbar-context"><span className="eyebrow">Workspace</span><strong>{workspace?.name || "No workspace selected"}</strong></div>
+          <div className="topbar-actions">
+            <span className={`connection-pill ${apiConnected === true ? "online" : apiConnected === false ? "offline" : "checking"}`}><i />{apiConnected === true ? "API connected" : apiConnected === false ? "API unavailable" : "Checking API"}</span>
+            <button className="button secondary small hide-mobile" onClick={() => setWorkspaceDialog(true)}><Plus size={15} />New workspace</button>
+            <button className="icon-button mobile-signout" onClick={logout} aria-label="Sign out"><LogOut size={17} /></button>
+          </div>
+        </header>
 
-        {view === "governance" && <div className="grid two-col"><section className="panel pad"><h2 style={{ marginBottom: 8 }}>Approval queue</h2><p className="muted" style={{ fontSize: 13 }}>Sensitive exports remain gated until an authorized reviewer decides.</p>{approvals.length === 0 && <div className="empty"><CheckCircle2 size={27} style={{ margin: "0 auto 10px" }} />No approval requests.</div>}{approvals.map(approval => <div className="list-item" key={approval.id}><div className="row"><strong>{approval.action}</strong><Status value={approval.status} /></div><p className="muted" style={{ fontSize: 12 }}>Run #{approval.run_id} · {new Date(approval.created_at).toLocaleString()}</p>{approval.status === "pending" ? <div className="row" style={{ justifyContent: "flex-start" }}><button className="btn primary" onClick={() => void decide(approval, true)}>Approve</button><button className="btn danger" onClick={() => void decide(approval, false)}><XCircle size={14} style={{ display: "inline", marginRight: 5 }} />Reject</button></div> : approval.status === "approved" ? <button className="btn" onClick={() => void exportSummary(approval)}><Download size={14} style={{ display: "inline", marginRight: 5 }} />Download approved summary</button> : null}</div>)}</section><section className="panel pad"><h2 style={{ marginBottom: 8 }}>Audit trail</h2><p className="muted" style={{ fontSize: 12 }}>Append-only workspace events, newest first.</p>{audit.length === 0 && <div className="empty">No audit events available for your role.</div>}{audit.map(event => <div className="list-item" key={event.id}><div className="row"><strong style={{ fontSize: 13 }}>{event.action}</strong><span className="muted" style={{ fontSize: 11 }}>#{event.resource_id ?? "—"}</span></div><p className="muted" style={{ fontSize: 11, margin: "5px 0 0" }}>{event.resource_type} · {new Date(event.created_at).toLocaleString()}</p></div>)}</section></div>}
-        <footer className="muted" style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11, marginTop: 28 }}><ScrollText size={13} />Aegis local mode · deterministic TF-IDF retrieval · no external AI calls</footer>
-      </div>
-    </main>
-  </div>;
+        <div className="page-content">
+          <div className="page-heading">
+            <div><span className="eyebrow">Grounded intelligence</span><h1>{view === "overview" ? "Knowledge you can verify." : viewItems.find(item => item.id === view)?.label}</h1><p>{view === "overview" ? (workspace?.description || "A clear view of your documents, answers, and controlled actions.") : view === "knowledge" ? "Manage the source material behind every answer." : view === "runs" ? "Inspect previous questions, answers, and supporting evidence." : "Review sensitive actions and inspect the workspace audit trail."}</p></div>
+            <button className="button secondary page-new-workspace" onClick={() => setWorkspaceDialog(true)}><Plus size={16} />New workspace</button>
+          </div>
+
+          {error && <Notice kind="error" onClose={() => setError("")}>{error}</Notice>}
+          {success && <Notice kind="success" onClose={() => setSuccess("")}>{success}</Notice>}
+          {workspaceBusy && <div className="inline-loading"><Loader2 size={15} className="spin" />Updating workspace…</div>}
+
+          {!workspace && (
+            <section className="panel onboarding-card">
+              <div className="empty-icon"><Database size={22} /></div><h2>Create your first workspace</h2><p>Keep documents, questions, and approval history organized in one private knowledge space.</p><button className="button primary" onClick={() => setWorkspaceDialog(true)}><Plus size={16} />Create workspace</button>
+            </section>
+          )}
+
+          {workspace && <>
+            <section className="metric-grid" aria-label="Workspace metrics">
+              <Metric label="Indexed documents" value={documents.length} note="Private source material" icon={FileText} />
+              <Metric label="Questions" value={runs.length} note="Saved answer history" icon={Activity} tone="blue" />
+              <Metric label="Pending review" value={pending} note="Awaiting a decision" icon={ShieldCheck} tone="amber" />
+              <Metric label="API status" value={apiConnected === false ? "Offline" : apiConnected === true ? "Connected" : "Checking"} note="Backend readiness" icon={Database} tone={apiConnected === false ? "rose" : "violet"} />
+            </section>
+
+            {view === "overview" && (
+              <div className="overview-grid">
+                <section className="panel ask-panel">
+                  <div className="section-heading"><div><span className="eyebrow">Ask your knowledge base</span><h2>Find an answer with evidence.</h2></div><div className="heading-icon"><Sparkles size={18} /></div></div>
+                  <form onSubmit={ask}>
+                    <label className="field"><span>Your question</span><textarea rows={4} value={query} onChange={event => setQuery(event.target.value)} placeholder="What does our refund policy say about…" minLength={3} maxLength={2000} required /></label>
+                    <div className="prompt-chips"><span>Try:</span>{["What is the refund window?", "How is access controlled?", "What evidence is required?"].map(prompt => <button type="button" key={prompt} onClick={() => setQuery(prompt)}>{prompt}</button>)}</div>
+                    <div className="ask-footer"><label className="approval-toggle"><input aria-label="Require approval before exporting this summary" type="checkbox" checked={requestAction} onChange={event => setRequestAction(event.target.checked)} /><span><strong>Require approval to export</strong><small>A reviewer must approve before a download is available.</small></span></label><button className="button primary ask-button" disabled={busy || !query.trim() || documents.length === 0}>{busy ? <><Loader2 size={16} className="spin" />Searching…</> : <>Get grounded answer <ArrowUpRight size={16} /></>}</button></div>
+                  </form>
+                  {latest ? <div className="latest-answer">
+                    <div className="answer-topline"><span className="eyebrow">Latest answer · Run #{latest.id}</span><Status value={latest.status} /></div>
+                    <p className="answer-question">{latest.query}</p>
+                    <p className="answer-text">{latest.answer || "No answer was returned for this question."}</p>
+                    <div className="citation-heading"><span>Supporting evidence</span><small>{latest.sources.length} source{latest.sources.length === 1 ? "" : "s"}</small></div>
+                    {latest.sources.length ? latest.sources.map(source => <article className="citation-card" key={`${source.document_id}-${source.chunk_index}`}><div className="citation-meta"><strong><FileText size={14} />{source.document_name}</strong><span>Chunk {source.chunk_index + 1} · {(source.score * 100).toFixed(0)}% match</span></div><p>{source.excerpt}</p></article>) : <p className="muted-copy">No relevant source passages were found.</p>}
+                  </div> : <EmptyState icon={Sparkles} title="Your first answer starts here" detail={documents.length ? "Ask a question above. Aegis will retrieve the most relevant passages and show where the answer came from." : "Add a TXT, Markdown, or CSV source first. Then ask a question and inspect the supporting passages."} action={documents.length === 0 ? <button className="button secondary" onClick={() => { setView("knowledge"); fileRef.current?.click(); }}><Upload size={15} />Add a document</button> : undefined} />}
+                </section>
+
+                <section className="panel source-panel">
+                  <div className="section-heading"><div><span className="eyebrow">Knowledge base</span><h2>Source documents</h2></div><button className="icon-button" onClick={() => setView("knowledge")} aria-label="Open knowledge library"><ArrowUpRight size={17} /></button></div>
+                  <div className="source-summary"><strong>{documents.length}</strong><span>indexed source{documents.length === 1 ? "" : "s"}</span><button className="button secondary small" onClick={() => { setView("knowledge"); fileRef.current?.click(); }}><Upload size={14} />Upload</button></div>
+                  {documents.length ? <div className="source-list">{documents.slice(0, 5).map(document => <div className="source-row" key={document.id}><div className="file-icon"><FileText size={16} /></div><div className="source-info"><strong>{document.filename}</strong><span>{(document.size_bytes / 1024).toFixed(1)} KB · {formatDate(document.created_at, true)}</span></div><Status value={document.status} /></div>)}</div> : <EmptyState icon={FileText} title="No sources added" detail="Upload a policy, support guide, or product document to begin." />}
+                  {documents.length > 5 && <button className="text-link" onClick={() => setView("knowledge")}>View all {documents.length} documents <ArrowUpRight size={14} /></button>}
+                  <div className="panel-note"><ShieldCheck size={16} /><span>Answers are extractive and deterministic in local mode. No external model calls are made.</span></div>
+                </section>
+              </div>
+            )}
+
+            {view === "knowledge" && (
+              <section className="panel page-panel">
+                <div className="section-heading library-heading"><div><span className="eyebrow">Source library</span><h2>Documents</h2><p>UTF-8 TXT, Markdown, and CSV · Maximum 1 MiB per file</p></div><button className="button primary" onClick={() => fileRef.current?.click()} disabled={uploading}>{uploading ? <><Loader2 size={15} className="spin" />Indexing…</> : <><Upload size={15} />Upload document</>}</button></div>
+                <div className="toolbar"><div className="search-field"><Search size={16} /><input aria-label="Search documents" placeholder="Search by filename…" value={documentSearch} onChange={event => setDocumentSearch(event.target.value)} /><kbd>/</kbd></div><span>{filteredDocuments.length} of {documents.length} documents</span></div>
+                {filteredDocuments.length ? <div className="document-table"><div className="table-head"><span>Document</span><span>Size</span><span>Added</span><span>Status</span><span /></div>{filteredDocuments.map(document => <div className="document-row" key={document.id}><div className="document-name"><div className="file-icon"><FileText size={17} /></div><div><strong>{document.filename}</strong><small>{document.content_type}</small></div></div><span>{(document.size_bytes / 1024).toFixed(1)} KB</span><span>{formatDate(document.created_at, true)}</span><Status value={document.status} /><button className="icon-button danger-icon" aria-label={`Delete ${document.filename}`} title="Delete document" onClick={() => void removeDocument(document)}><Trash2 size={16} /></button></div>)}</div> : <EmptyState icon={Search} title={documentSearch ? "No matching documents" : "Your library is empty"} detail={documentSearch ? "Try a shorter filename or clear the search." : "Upload your first source. Aegis will validate it, split it into chunks, and index it for retrieval."} action={!documentSearch ? <button className="button primary" onClick={() => fileRef.current?.click()}><Upload size={15} />Choose a document</button> : <button className="button secondary" onClick={() => setDocumentSearch("")}>Clear search</button>} />}
+              </section>
+            )}
+
+            {view === "runs" && (
+              <section className="panel page-panel">
+                <div className="section-heading"><div><span className="eyebrow">Saved work</span><h2>Answer history</h2><p>Questions and cited answers saved in this workspace.</p></div><span className="count-chip">{runs.length} runs</span></div>
+                <div className="toolbar"><div className="search-field"><Search size={16} /><input aria-label="Search answer history" placeholder="Search questions or answers…" value={runSearch} onChange={event => setRunSearch(event.target.value)} /></div><span>{filteredRuns.length} results</span></div>
+                {filteredRuns.length ? <div className="history-list">{filteredRuns.map(run => <article className="history-card" key={run.id}><div className="history-header"><div><span className="eyebrow">Run #{run.id} · {formatDate(run.created_at)}</span><h3>{run.query}</h3></div><Status value={run.status} /></div><p className="answer-text">{run.answer}</p><details className="history-sources"><summary><BookOpen size={15} />{run.sources.length} supporting source{run.sources.length === 1 ? "" : "s"}</summary>{run.sources.length ? run.sources.map(source => <div className="citation-card" key={`${run.id}-${source.document_id}-${source.chunk_index}`}><div className="citation-meta"><strong><FileText size={14} />{source.document_name}</strong><span>Chunk {source.chunk_index + 1} · {(source.score * 100).toFixed(0)}% match</span></div><p>{source.excerpt}</p></div>) : <p className="muted-copy">No supporting passages were recorded.</p>}</details></article>)}</div> : <EmptyState icon={History} title={runSearch ? "No matching answers" : "No questions yet"} detail={runSearch ? "Try different search terms." : "Ask your knowledge base to build a traceable answer history."} action={runSearch ? <button className="button secondary" onClick={() => setRunSearch("")}>Clear search</button> : <button className="button primary" onClick={() => setView("overview")}>Ask a question</button>} />}
+              </section>
+            )}
+
+            {view === "governance" && (
+              <div className="governance-grid">
+                <section className="panel page-panel">
+                  <div className="section-heading"><div><span className="eyebrow">Human in the loop</span><h2>Approval queue</h2><p>Review before a grounded summary can be exported.</p></div><span className="count-chip amber">{pending} pending</span></div>
+                  {governanceNotice && <Notice kind="info">{governanceNotice}</Notice>}
+                  {approvals.length ? <div className="approval-list">{approvals.map(approval => <article className="approval-card" key={approval.id}><div className="approval-top"><div><span className="eyebrow">Approval #{approval.id} · Run #{approval.run_id}</span><h3>{approval.action}</h3><small>Requested {formatDate(approval.created_at)}</small></div><Status value={approval.status} /></div>{approval.comment && <p className="approval-comment">“{approval.comment}”</p>}{approval.status === "pending" ? <div className="approval-actions"><button className="button primary" onClick={() => void decide(approval, true)}><Check size={15} />Approve</button><button className="button danger" onClick={() => void decide(approval, false)}><XCircle size={15} />Reject</button></div> : approval.status === "approved" ? <button className="button secondary" onClick={() => void exportSummary(approval)}><Download size={15} />Download approved summary</button> : <span className="muted-copy">This request was rejected. No download is available.</span>}</article>)}</div> : <EmptyState icon={CheckCircle2} title="No approval requests" detail={governanceNotice || "When a question requests a governed export, it will appear here for review."} />}
+                </section>
+                <section className="panel page-panel audit-panel">
+                  <div className="section-heading"><div><span className="eyebrow">Traceability</span><h2>Audit trail</h2><p>Latest recorded workspace events.</p></div><span className="count-chip">{audit.length} events</span></div>
+                  {audit.length ? <div className="audit-list">{audit.map(event => <div className="audit-row" key={event.id}><div className="audit-dot"><Activity size={14} /></div><div><strong>{event.action.replaceAll(".", " · ")}</strong><span>{event.resource_type} #{event.resource_id ?? "—"}</span><small>{formatDate(event.created_at)}</small></div></div>)}</div> : <EmptyState icon={Activity} title="No events to show" detail={governanceNotice || "Workspace events appear here as documents are indexed, answers are created, and approvals are reviewed."} />}
+                </section>
+              </div>
+            )}
+          </>}
+          <footer className="app-footer"><span>AEGIS · PRIVATE KNOWLEDGE WORKSPACE</span><span><ShieldCheck size={13} /> Deterministic retrieval · source-backed answers</span></footer>
+        </div>
+      </main>
+
+      <input ref={fileRef} type="file" className="visually-hidden" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" onChange={event => void upload(event.target.files?.[0])} />
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        {viewItems.map(item => <button key={item.id} aria-label={item.id === "governance" ? "Governance" : item.label} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}><item.icon size={18} /><span>{item.shortLabel}</span>{item.id === "governance" && pending > 0 && <i>{pending}</i>}</button>)}
+      </nav>
+      {workspaceDialog && <WorkspaceModal initialName={user.full_name ? `${user.full_name.split(" ")[0]}'s workspace` : "New workspace"} onClose={() => setWorkspaceDialog(false)} onCreate={(name, description) => void createWorkspace(name, description)} busy={workspaceBusy} />}
+    </div>
+  );
 }

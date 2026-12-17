@@ -20,6 +20,13 @@
 
 The audit uncovered 36 vulnerability records across five packages in the previous resolved environment: `python-jose`, `python-multipart`, `pytest`, `starlette`, and `ecdsa`. These were addressed by the upgrades and JWT-library replacement rather than suppressing the findings.
 
+## Application security changes
+
+- Added a database-backed failed-login throttle: five unsuccessful attempts per 15-minute window for each HMAC-keyed client/account fingerprint.
+- The throttle stores neither raw IP addresses nor account identifiers; expired attempt records are pruned during login checks.
+- API responses now use `Cache-Control: no-store`, and include baseline frame, content-type, referrer, and permissions headers. Production disables FastAPI interactive docs/OpenAPI.
+- The static frontend adds a baseline Content Security Policy and browser security headers.
+
 ## CI enforcement
 
 - `npm audit` is a blocking frontend CI check.

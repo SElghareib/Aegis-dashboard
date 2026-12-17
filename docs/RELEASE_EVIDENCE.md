@@ -28,7 +28,7 @@ Latest completed backend run on the upgraded dependency set:
 
 - `pip-audit`: **0 known vulnerabilities** in the resolved backend requirements.
 - Ruff: all checks passed.
-- pytest: **16 passed**, 3 warnings. JWT regression tests reject expired tokens and tokens signed with an algorithm other than HS256.
+- pytest: **18 passed**, 3 warnings. Coverage includes failed-login throttling, recovery after a successful sign-in, JWT expiry and explicit HS256 enforcement, upload metadata checks, tenant boundaries, approval/export authorization, and audit events.
 - Coverage: **92%**.
 - Alembic upgrade/downgrade/upgrade cycle: passed.
 - Retrieval evaluation: passed.
@@ -72,7 +72,7 @@ This verifies a single-host Compose startup in GitHub Actions. It does **not** e
 
 The browser project checks registration, document upload, grounded-answer retrieval, an approval request, and reviewer decision on desktop and a 412px phone-width touch viewport. The phone-width project intentionally tests the responsive layout in headless Chromium; it is not claimed as a physical Android-device or soft-keyboard test.
 
-Latest integrated CI run: **2 passed** (desktop Chromium and a 412px phone-width touch viewport). Both run through registration, document upload, grounded answer, approval request, reviewer decision, and approved-summary download. This is browser automation in headless Chromium, not a physical-device test.
+Latest integrated CI run: **2 passed** (desktop Chromium and a 412px phone-width touch viewport). Both run through registration, document upload, grounded answer, approval request, reviewer decision, and approved-summary download. The workspace UI also includes responsive navigation, workspace switching, searchable document and answer libraries, citation inspection, approval queue, and audit history. This is browser automation in headless Chromium, not a physical-device test.
 
 ## Security and operational limits
 
@@ -80,4 +80,4 @@ Latest integrated CI run: **2 passed** (desktop Chromium and a 412px phone-width
 - The repo has no public production deployment or availability/SLA claim.
 - Docker Compose image-build and startup have a CI smoke test, but the stack has not been deployed or operated in a production environment.
 - Production ingress, HTTPS termination, exact CORS origins, secret storage/rotation, backups and restore, resource limits, monitoring/alerting, load testing, and independent penetration testing remain outside this CI verification.
-- Login rate limiting, MFA, refresh-token rotation, and password reset are not implemented.
+- MFA, refresh-token rotation, and password reset are not implemented. Login attempts are throttled; this is not a substitute for those additional controls.

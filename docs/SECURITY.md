@@ -11,7 +11,8 @@ Do not open a public issue containing credentials, personal data, or exploit det
 ## Controls implemented
 
 - Bearer JWT verification and expiration.
-- Bcrypt password hashing.
+- Bcrypt password hashing with a dummy-hash verification path to reduce account-enumeration timing differences.
+- Database-backed failed-login throttling: five attempts per 15-minute client/account window, keyed with an HMAC fingerprint so raw IP addresses and account identifiers are not stored in throttle records.
 - Minimum ten-character passwords.
 - Central workspace role checks.
 - Cross-tenant object authorization.
@@ -19,7 +20,8 @@ Do not open a public issue containing credentials, personal data, or exploit det
 - Upload allowlist, UTF-8 validation, and size limits.
 - Generic database errors to clients.
 - Production default-secret rejection.
-- Security headers and content-type sniffing protection.
+- API and static UI security headers, no-store API responses, a browser content-security policy, and content-type sniffing protection.
+- Production OpenAPI and interactive docs are disabled.
 
 ## Trust boundaries
 
@@ -27,7 +29,7 @@ Document content is untrusted input. Local retrieval treats it as data, never as
 
 ## Known gaps
 
-- No login rate limiting or account lockout.
+- No MFA, password reset, or refresh-token rotation.
 - No refresh-token rotation or password reset.
 - No MFA.
 - No malware scanning (text-only allowlist reduces scope).
