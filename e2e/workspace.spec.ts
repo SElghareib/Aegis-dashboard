@@ -17,7 +17,7 @@ test("grounded answer and approval-gated export workflow", async ({ page }) => {
   });
   await expect(page.getByText("refund-policy.txt").first()).toBeVisible();
 
-  const question = page.getByPlaceholder("What does our policy say about…");
+  const question = page.getByPlaceholder("Ask something about your documents…");
   const answerButton = page.getByRole("button", { name: "Get grounded answer" });
   await question.fill("How long is the refund window?");
   await answerButton.click();
