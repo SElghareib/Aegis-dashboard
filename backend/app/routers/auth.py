@@ -68,6 +68,8 @@ def login(
     db.query(LoginAttempt).filter(
         LoginAttempt.attempted_at < window_start,
     ).delete(synchronize_session=False)
+    # Persist expiry pruning even when this request is itself rate-limited.
+    db.commit()
     attempts = db.query(func.count(LoginAttempt.id)).filter(
         LoginAttempt.fingerprint == fingerprint,
         LoginAttempt.attempted_at >= window_start,
