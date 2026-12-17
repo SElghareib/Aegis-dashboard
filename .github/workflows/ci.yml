@@ -46,6 +46,11 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
+      - name: Report npm dependency advisories
+        continue-on-error: true
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node -e 'const a=require(process.env.RUNNER_TEMP + "/npm-audit.json"); console.log("npm audit summary:", a.metadata?.vulnerabilities); for (const [name, v] of Object.entries(a.vulnerabilities || {})) console.log(name + ": " + v.severity + " (" + (v.isDirect ? "direct" : "transitive") + "); range=" + v.range + "; fix=" + JSON.stringify(v.fixAvailable));'
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
