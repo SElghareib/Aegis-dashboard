@@ -35,13 +35,26 @@ def test_end_to_end_document_answer_approval_audit(client):
 
     approvals = client.get(f"/api/v1/workspaces/{wid}/approvals", headers=owner).json()
     approval_id = approvals[0]["id"]
+    export_path = f"/api/v1/approvals/{approval_id}/export"
+    assert client.get(export_path, headers=owner).status_code == 409
+
     decision = client.post(f"/api/v1/approvals/{approval_id}/decision", headers=owner, json={"approved": True, "comment": "Reviewed"})
     assert decision.status_code == 200, decision.text
     assert decision.json()["status"] == "approved"
     assert client.post(f"/api/v1/approvals/{approval_id}/decision", headers=owner, json={"approved": True}).status_code == 409
     assert client.get(f"/api/v1/runs/{body['id']}", headers=owner).json()["status"] == "completed"
+
+    exported = client.get(export_path, headers=owner)
+    assert exported.status_code == 200
+    assert "30 days" in exported.text
+    assert "refund-policy.txt" in exported.text
+    assert "Status: approved" in exported.text
+    assert 'attachment; filename="aegis-run-' in exported.headers["content-disposition"]
+
     events = client.get(f"/api/v1/workspaces/{wid}/audit", headers=owner).json()
-    assert {"document.indexed", "run.created", "approval.approved"}.issubset({event["action"] for event in events})
+    assert {"document.indexed", "run.created", "approval.approved", "approval.exported"}.issubset(
+        {event["action"] for event in events}
+    )
 
 
 def test_cross_tenant_access_is_denied(client):
@@ -57,6 +70,15 @@ def test_cross_tenant_access_is_denied(client):
     assert client.get(f"/api/v1/knowledge/documents/{doc_id}", headers=outsider).status_code == 403
     assert client.delete(f"/api/v1/knowledge/documents/{doc_id}", headers=outsider).status_code == 403
     assert client.post("/api/v1/runs", headers=outsider, json={"workspace_id": wid, "query": "show confidential policy"}).status_code == 403
+
+    requested = client.post(
+        "/api/v1/runs",
+        headers=owner,
+        json={"workspace_id": wid, "query": "What is the refund policy?", "request_action": True},
+    )
+    approval = client.get(f"/api/v1/workspaces/{wid}/approvals", headers=owner).json()[0]
+    assert requested.status_code == 201
+    assert client.get(f"/api/v1/approvals/{approval['id']}/export", headers=outsider).status_code == 403
 
 
 def test_upload_validation(client):
