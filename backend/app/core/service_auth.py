@@ -31,6 +31,13 @@ class ServicePrincipal:
     workspace_ids: frozenset[int]
 
 
+def _signing_key() -> str:
+    key = get_settings().SERVICE_TOKEN_SIGNING_KEY
+    if len(key) < 32:
+        raise HTTPException(status_code=503, detail="Service token signing key is not configured")
+    return key
+
+
 def _load_service_clients() -> dict[str, dict[str, Any]]:
     raw = get_settings().SERVICE_CLIENTS_JSON
     try:
@@ -90,7 +97,7 @@ def issue_service_token(
         "iat": now,
         "exp": now + timedelta(seconds=expires_in),
     }
-    token = jwt.encode(payload, get_settings().SECRET_KEY, algorithm="HS256")
+    token = jwt.encode(payload, _signing_key(), algorithm="HS256")
     return {
         "access_token": token,
         "token_type": "Bearer",
@@ -111,7 +118,7 @@ async def get_service_principal(
     try:
         payload = jwt.decode(
             credentials.credentials,
-            get_settings().SECRET_KEY,
+            _signing_key(),
             algorithms=["HS256"],
             issuer=SERVICE_ISSUER,
             audience=SERVICE_AUDIENCE,
