@@ -22,7 +22,7 @@ Generate a unique secret for each consuming application:
 openssl rand -hex 32
 ```
 
-Set `SERVICE_CLIENTS_JSON` in Aegis's environment. Example for a local Nexus instance:
+Set a dedicated `SERVICE_TOKEN_SIGNING_KEY` (at least 32 random characters) and `SERVICE_CLIENTS_JSON` in Aegis's environment. The signing key is different from both the human JWT key and the client secret. Example for a local Nexus instance:
 
 ```json
 {
