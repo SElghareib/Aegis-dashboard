@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, AlertCircle, ArrowUpRight, BookOpen, Check, CheckCircle2, ChevronDown,
-  Clock3, Database, Download, FileText, History, LayoutDashboard, Loader2, LogOut,
+  Database, Download, FileText, History, LayoutDashboard, Loader2, LogOut,
   Plus, Search, ShieldCheck, Sparkles, Trash2, Upload, X, XCircle, Code2,
 } from "lucide-react";
 import { api, ApiError, getToken, setToken } from "@/lib/api";
