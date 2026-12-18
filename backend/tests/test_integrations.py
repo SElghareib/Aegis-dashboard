@@ -1,5 +1,27 @@
 from app.core import service_auth
-from conftest import login, register, workspace_id
+
+
+def register_user(client):
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"email": "owner@example.com", "password": "strongpassword123", "full_name": "Test Owner"},
+    )
+    assert response.status_code == 201, response.text
+
+
+def login_user(client):
+    response = client.post(
+        "/api/v1/auth/login",
+        data={"username": "owner@example.com", "password": "strongpassword123"},
+    )
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def get_workspace_id(client, headers):
+    response = client.get("/api/v1/workspaces", headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()[0]["id"]
 
 
 def test_service_client_can_search_only_its_allowlisted_workspace(client, monkeypatch):
@@ -13,9 +35,9 @@ def test_service_client_can_search_only_its_allowlisted_workspace(client, monkey
     }
     monkeypatch.setattr(service_auth, "_load_service_clients", lambda: config)
 
-    register(client)
-    user_headers = login(client)
-    current_workspace = workspace_id(client, user_headers)
+    register_user(client)
+    user_headers = login_user(client)
+    current_workspace = get_workspace_id(client, user_headers)
     config["nexus-oms"]["workspace_ids"] = [current_workspace]
 
     upload = client.post(
