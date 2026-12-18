@@ -20,6 +20,7 @@ from .config import get_settings
 
 SERVICE_ISSUER = "aegis"
 SERVICE_AUDIENCE = "aegis-api"
+SERVICE_TOKEN_ALGORITHM = "HS256"
 basic_auth = HTTPBasic(auto_error=False)
 bearer_auth = HTTPBearer(auto_error=False)
 
@@ -49,6 +50,33 @@ def _load_service_clients() -> dict[str, dict[str, Any]]:
     return clients
 
 
+def _configured_scopes(client: dict[str, Any]) -> set[str]:
+    raw_scopes = client.get("scopes", [])
+    if not isinstance(raw_scopes, list) or not all(
+        isinstance(value, str) and value.strip() for value in raw_scopes
+    ):
+        raise HTTPException(status_code=503, detail="Service scope configuration is invalid")
+    return set(raw_scopes)
+
+
+def _configured_workspace_ids(client: dict[str, Any]) -> frozenset[int]:
+    raw_workspace_ids = client.get("workspace_ids", [])
+    if not isinstance(raw_workspace_ids, list):
+        raise HTTPException(status_code=503, detail="Service workspace allowlist is invalid")
+
+    workspace_ids: set[int] = set()
+    for value in raw_workspace_ids:
+        # bool is a subclass of int in Python; accepting it here would silently
+        # turn a malformed value into workspace 1 or 0.
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise HTTPException(status_code=503, detail="Service workspace allowlist is invalid")
+        workspace_ids.add(value)
+
+    if not workspace_ids:
+        raise HTTPException(status_code=503, detail="Service workspace allowlist is empty")
+    return frozenset(workspace_ids)
+
+
 def issue_service_token(
     credentials: HTTPBasicCredentials | None = Depends(basic_auth),
     grant_type: str = Form(...),
@@ -65,7 +93,9 @@ def issue_service_token(
         )
 
     client = _load_service_clients().get(credentials.username)
-    configured_secret = client.get("secret", "") if isinstance(client, dict) else ""
+    if not isinstance(client, dict):
+        client = {}
+    configured_secret = client.get("secret", "")
     if (
         not isinstance(configured_secret, str)
         or len(configured_secret) < 32
@@ -78,17 +108,12 @@ def issue_service_token(
             headers={"WWW-Authenticate": "Basic"},
         )
 
-    configured_scopes = set(client.get("scopes", []))
+    configured_scopes = _configured_scopes(client)
     requested_scopes = set(scope.split()) if scope.strip() else configured_scopes
     if not requested_scopes or not requested_scopes.issubset(configured_scopes):
         raise HTTPException(status_code=400, detail="Requested scope is not allowed")
 
-    try:
-        workspace_ids = {int(value) for value in client.get("workspace_ids", [])}
-    except (TypeError, ValueError) as exc:
-        raise HTTPException(status_code=503, detail="Service workspace allowlist is invalid or empty") from exc
-    if not workspace_ids or any(workspace_id <= 0 for workspace_id in workspace_ids):
-        raise HTTPException(status_code=503, detail="Service workspace allowlist is invalid")
+    workspace_ids = _configured_workspace_ids(client)
 
     now = datetime.now(UTC)
     expires_in = get_settings().SERVICE_TOKEN_TTL_SECONDS
@@ -102,7 +127,11 @@ def issue_service_token(
         "iat": now,
         "exp": now + timedelta(seconds=expires_in),
     }
-    token = jwt.encode(payload, _signing_key(), algorithm="HS256")
+    token = jwt.encode(
+        payload,
+        _signing_key(),
+        algorithm=SERVICE_TOKEN_ALGORITHM,
+    )
     return {
         "access_token": token,
         "token_type": "Bearer",
@@ -124,28 +153,45 @@ async def get_service_principal(
         payload = jwt.decode(
             credentials.credentials,
             _signing_key(),
-            algorithms=["HS256"],
+            algorithms=[SERVICE_TOKEN_ALGORITHM],
             issuer=SERVICE_ISSUER,
             audience=SERVICE_AUDIENCE,
         )
-    except PyJWTError as exc:
+        raw_scopes = payload.get("scope", [])
+        raw_workspace_ids = payload.get("workspace_ids", [])
+        if (
+            not isinstance(raw_scopes, list)
+            or not all(isinstance(value, str) and value.strip() for value in raw_scopes)
+            or not isinstance(raw_workspace_ids, list)
+        ):
+            raise ValueError("Invalid service token claims")
+
+        # Validate the signed resource claims again at the API boundary. A
+        # malformed token must never be interpreted as a broader workspace grant.
+        if any(
+            isinstance(value, bool) or not isinstance(value, int) or value <= 0
+            for value in raw_workspace_ids
+        ):
+            raise ValueError("Invalid workspace allowlist claims")
+        workspace_ids = frozenset(raw_workspace_ids)
+    except (PyJWTError, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired service token",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    if payload.get("token_use") != "service" or not isinstance(payload.get("sub"), str):
+    if (
+        payload.get("token_use") != "service"
+        or not isinstance(payload.get("sub"), str)
+        or not payload["sub"].strip()
+        or not workspace_ids
+    ):
         raise HTTPException(status_code=401, detail="Invalid service token")
-
-    try:
-        workspace_ids = frozenset(int(value) for value in payload.get("workspace_ids", []))
-    except (TypeError, ValueError) as exc:
-        raise HTTPException(status_code=401, detail="Invalid service token") from exc
 
     return ServicePrincipal(
         client_id=payload["sub"],
-        scopes=frozenset(payload.get("scope", [])),
+        scopes=frozenset(raw_scopes),
         workspace_ids=workspace_ids,
     )
 
