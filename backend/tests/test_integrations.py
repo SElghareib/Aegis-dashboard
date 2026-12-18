@@ -5,6 +5,7 @@ from conftest import login, register, workspace_id
 
 
 def test_service_client_can_search_only_its_allowlisted_workspace(client, monkeypatch):
+    monkeypatch.setattr(service_auth.get_settings(), "SERVICE_TOKEN_SIGNING_KEY", "aegis-service-token-signing-key-with-32-plus-characters")
     config = {
         "nexus-oms": {
             "secret": "nexus-aegis-test-secret-that-is-long-enough",
@@ -55,6 +56,7 @@ def test_service_client_can_search_only_its_allowlisted_workspace(client, monkey
 
 
 def test_service_client_cannot_escalate_scopes(client, monkeypatch):
+    monkeypatch.setattr(service_auth.get_settings(), "SERVICE_TOKEN_SIGNING_KEY", "aegis-service-token-signing-key-with-32-plus-characters")
     monkeypatch.setattr(
         service_auth,
         "_load_service_clients",
