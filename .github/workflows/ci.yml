@@ -14,16 +14,16 @@ jobs:
           ENVIRONMENT=production
           SECRET_KEY=compose-smoke-ci-secret-with-more-than-thirty-two-characters
           POSTGRES_PASSWORD=compose-smoke-password-with-safe-url-characters
-          CORS_ORIGINS=http://localhost:3000
-          NEXT_PUBLIC_API_URL=http://localhost:8000
+          CORS_ORIGINS=http://localhost:3001
+          NEXT_PUBLIC_API_URL=http://localhost:8002
           EOF
       - name: Build and start the complete Compose stack
         run: docker compose up --detach --build
       - name: Wait for API and frontend health
         run: |
           for i in $(seq 1 90); do
-            if curl --fail --silent http://localhost:8000/health/ready >/dev/null \
-              && curl --fail --silent http://localhost:3000/ >/dev/null; then
+            if curl --fail --silent http://localhost:8002/health/ready >/dev/null \
+              && curl --fail --silent http://localhost:3001/ >/dev/null; then
               echo "Backend readiness and frontend HTTP checks passed."
               exit 0
             fi
