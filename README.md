@@ -71,7 +71,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The Compose stack runs PostgreSQL 16, applies Alembic migrations before starting the API, and uses a persistent database volume. Set unique random `SECRET_KEY` and `POSTGRES_PASSWORD` values in `.env`; Compose has no known default database password. For remote use, set `NEXT_PUBLIC_API_URL` to the browser-reachable HTTPS API origin. The stack is intended for single-host evaluation, not managed production hosting.
+The Compose stack runs PostgreSQL 16, applies Alembic migrations before starting the API, and uses a persistent database volume. Set unique random `SECRET_KEY` and `POSTGRES_PASSWORD` values in `.env`; Compose has no known default database password. For remote use, set `NEXT_PUBLIC_API_URL` to the browser-reachable HTTPS API origin. The stack is intended for single-host evaluation, not managed production hosting. For local multi-project development, Compose publishes the Aegis UI at `http://localhost:3001` and the API at `http://localhost:8002`; the corresponding `.env.example` uses `NEXT_PUBLIC_API_URL=http://localhost:8002`. These ports are intentionally distinct from Nexus OMS (3000/8001) and Agentic-RAG (3002/8003).
 
 ### Browser workflow test
 
@@ -134,6 +134,9 @@ Tests cover authentication, transactional registration, cross-tenant denial, upl
 | GET | `/api/v1/approvals/{id}/export` | Download the grounded summary after approval (workspace member+) |
 | GET | `/api/v1/workspaces/{id}/audit` | Audit trail (admin+) |
 | GET | `/health/live`, `/health/ready` | Liveness/readiness |
+| POST | `/api/v1/integrations/token` | Exchange provisioned machine credentials for a short-lived service token |
+| GET | `/api/v1/integrations/health` | Authenticated integration health check |
+| POST | `/api/v1/integrations/knowledge/search` | Read-only extractive retrieval for allowlisted workspaces |
 
 ## Security model
 
@@ -153,6 +156,7 @@ This is portfolio software, not a certification claim. Complete a deployment-spe
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Service integrations](docs/INTEGRATIONS.md)
 - [Decision records](docs/DECISIONS.md)
 - [Operations](docs/OPERATIONS.md)
 - [Security](docs/SECURITY.md)
