@@ -1,93 +1,98 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+"""Routes for approved, workspace-scoped summary exports."""
+
+import json
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
-from typing import List
+
 from ..core.database import get_db
-from ..models.models import Approval, AuditLog, Run
-from ..schemas.schemas import ApprovalResponse, ApprovalDecision
-from ..routers.auth import get_current_user
-from ..models.enums import ApprovalStatus, RunStatus, UserRole
-import logging
-from datetime import datetime
+from ..core.security import get_current_user
+from ..models import Approval, Run, User
+from ..services.audit import record_audit
+from ..services.tenancy import require_object_access
 
-logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/approvals", tags=["Approvals"])
+router = APIRouter(tags=["Approvals"])
 
 
-def check_workspace_access(workspace_id: int, user, db: Session, required_role: UserRole = UserRole.VIEWER):
-    """Check if user has access to workspace with required role"""
-    from ..routers.workspaces import check_workspace_access as check_access
-    return check_access(workspace_id, user, db, required_role)
-
-
-@router.get("/{workspace_id}", response_model=List[ApprovalResponse])
-def list_approvals(
-    workspace_id: int,
-    current_user=Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """List all pending approvals in workspace"""
-    check_workspace_access(workspace_id, current_user, db)
-    approvals = db.query(Approval).filter(
-        Approval.workspace_id == workspace_id,
-        Approval.status == ApprovalStatus.PENDING
-    ).all()
-    return approvals
-
-
-@router.post("/{approval_id}/approve", response_model=ApprovalResponse)
-def approve_action(
+@router.get("/approvals/{approval_id}/export")
+def export_approved_summary(
     approval_id: int,
-    decision: ApprovalDecision,
-    current_user=Depends(get_current_user),
-    db: Session = Depends(get_db)
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    """Approve or reject a pending action"""
-    approval = db.query(Approval).filter(Approval.id == approval_id).first()
-    if not approval:
-        raise HTTPException(status_code=404, detail="Approval request not found")
-    
-    check_workspace_access(approval.workspace_id, current_user, db, UserRole.ADMIN)
-    
-    # Update approval status
-    approval.status = ApprovalStatus.APPROVED if decision.approved else ApprovalStatus.REJECTED
-    approval.reviewed_by = current_user.id
-    approval.review_comment = decision.comment
-    approval.reviewed_at = datetime.utcnow()
-    
-    # If approved and associated with a run, update run status
-    if decision.approved and approval.run_id:
-        run = db.query(Run).filter(Run.id == approval.run_id).first()
-        if run:
-            run.status = RunStatus.COMPLETED
-            run.completed_at = datetime.utcnow()
-            run.output_data = {"approved": True, "action": approval.requested_action}
-    
-    # Log audit
-    audit_log = AuditLog(
-        workspace_id=approval.workspace_id,
-        actor_id=current_user.id,
-        action="approval_reviewed",
-        resource_type="approval",
-        resource_id=approval_id,
-        details={"approved": decision.approved, "comment": decision.comment}
+    """Download a grounded answer only after its workspace approval is granted."""
+    approval = db.get(Approval, approval_id)
+    if approval is None:
+        raise HTTPException(status_code=404, detail="Approval not found")
+
+    require_object_access(approval, user, db, "member")
+
+    if approval.action != "Export grounded summary":
+        raise HTTPException(status_code=409, detail="This approval does not support an export")
+    if approval.status != "approved":
+        raise HTTPException(status_code=409, detail="The summary is not approved for export")
+
+    run = db.get(Run, approval.run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Source run not found")
+    if not run.answer:
+        raise HTTPException(status_code=409, detail="The source run has no answer to export")
+
+    try:
+        sources = json.loads(run.sources) if run.sources else []
+    except json.JSONDecodeError:
+        sources = []
+
+    lines = [
+        "Aegis — Grounded Summary",
+        "=" * 28,
+        "",
+        f"Run: #{run.id}",
+        f"Question: {run.query}",
+        "",
+        "Answer",
+        "------",
+        run.answer,
+        "",
+        "Evidence",
+        "--------",
+    ]
+
+    if sources:
+        for source in sources:
+            lines.extend(
+                [
+                    f"- {source.get('document_name', 'Unknown document')} "
+                    f"(chunk {source.get('chunk_index', 0) + 1}, "
+                    f"relevance {source.get('score', 0):.3f})",
+                    f"  {source.get('excerpt', '')}",
+                    "",
+                ]
+            )
+    else:
+        lines.append("No source passages were recorded for this answer.")
+
+    lines.extend(["", "Approval", "--------", "Status: approved"])
+    if approval.comment:
+        lines.append(f"Reviewer comment: {approval.comment}")
+
+    record_audit(
+        db,
+        approval.workspace_id,
+        user.id,
+        "approval.exported",
+        "approval",
+        approval.id,
+        details=f"run_id={run.id}",
     )
-    db.add(audit_log)
-    
     db.commit()
-    db.refresh(approval)
-    return approval
 
-
-@router.get("/{approval_id}", response_model=ApprovalResponse)
-def get_approval(
-    approval_id: int,
-    current_user=Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Get approval details"""
-    approval = db.query(Approval).filter(Approval.id == approval_id).first()
-    if not approval:
-        raise HTTPException(status_code=404, detail="Approval request not found")
-    
-    check_workspace_access(approval.workspace_id, current_user, db)
-    return approval
+    filename = f"aegis-run-{run.id}-grounded-summary.txt"
+    return PlainTextResponse(
+        "\n".join(lines),
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )

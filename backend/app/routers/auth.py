@@ -1,104 +1,100 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from ..core.database import get_db
-from ..core.security import hash_password, verify_password
-from ..core.jwt import create_access_token, decode_access_token
-from ..models.models import User, Workspace, WorkspaceMember
-from ..schemas.schemas import UserCreate, UserLogin, Token, UserResponse, WorkspaceCreate, WorkspaceResponse
-from ..models.enums import UserRole
-import logging
+import hashlib
+import hmac
+from datetime import UTC, datetime, timedelta
 
-logger = logging.getLogger(__name__)
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..core.config import get_settings
+from ..core.database import get_db
+from ..core.security import create_access_token, get_current_user, hash_password, verify_password
+from ..models import LoginAttempt, Membership, User, Workspace
+from ..schemas import TokenResponse, UserCreate, UserResponse
+from ..services.audit import record_audit
+
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+LOGIN_WINDOW = timedelta(minutes=15)
+MAX_FAILED_LOGINS = 5
+DUMMY_PASSWORD_HASH = hash_password("aegis-invalid-account-timing-check")
 
-def get_current_user(token: str, db: Session = Depends(get_db)):
-    """Dependency to get current user from JWT token"""
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    
-    payload = decode_access_token(token)
-    if payload is None:
-        raise credentials_exception
-    
-    email: str = payload.get("sub")
-    if email is None:
-        raise credentials_exception
-    
-    user = db.query(User).filter(User.email == email).first()
-    if user is None or not user.is_active:
-        raise credentials_exception
-    
-    return user
+
+def _login_fingerprint(request: Request, email: str) -> str:
+    """Create a keyed, non-reversible identifier; never persist raw IP or email."""
+    address = request.client.host if request.client else "unknown"
+    material = f"{address}:{email.strip().lower()}".encode()
+    secret = get_settings().SECRET_KEY.encode("utf-8")
+    return hmac.new(secret, material, hashlib.sha256).hexdigest()
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def register(user_data: UserCreate, db: Session = Depends(get_db)):
-    """Register a new user"""
-    # Check if user exists
-    existing_user = db.query(User).filter(User.email == user_data.email).first()
-    if existing_user:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
-        )
-    
-    # Create user
-    hashed_pw = hash_password(user_data.password)
-    new_user = User(
-        email=user_data.email,
-        hashed_password=hashed_pw,
-        full_name=user_data.full_name
-    )
-    db.add(new_user)
-    db.commit()
-    db.refresh(new_user)
-    
-    # Create personal workspace
-    personal_workspace = Workspace(
-        name=f"{new_user.full_name or new_user.email}'s Workspace",
-        description="Personal workspace"
-    )
-    db.add(personal_workspace)
-    db.flush()  # Get workspace ID
-    
-    # Add user as owner of personal workspace
-    membership = WorkspaceMember(
-        user_id=new_user.id,
-        workspace_id=personal_workspace.id,
-        role=UserRole.OWNER
-    )
-    db.add(membership)
-    db.commit()
-    
-    return new_user
+def register(payload: UserCreate, db: Session = Depends(get_db)):
+    email = payload.email.lower()
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(409, "Email already registered")
+    user = User(email=email, hashed_password=hash_password(payload.password), full_name=payload.full_name)
+    db.add(user)
+    try:
+        db.flush()
+        workspace = Workspace(name=f"{payload.full_name or email.split('@')[0]}'s workspace")
+        db.add(workspace)
+        db.flush()
+        db.add(Membership(workspace_id=workspace.id, user_id=user.id, role="owner"))
+        record_audit(db, workspace.id, user.id, "workspace.created", "workspace", workspace.id)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "Email already registered") from exc
+    db.refresh(user)
+    return user
 
 
-@router.post("/login", response_model=Token)
-def login(login_data: UserLogin, db: Session = Depends(get_db)):
-    """Login and get access token"""
-    user = db.query(User).filter(User.email == login_data.email).first()
-    if not user or not verify_password(login_data.password, user.hashed_password):
+@router.post("/login", response_model=TokenResponse)
+def login(
+    request: Request,
+    form: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    email = form.username.strip().lower()
+    fingerprint = _login_fingerprint(request, email)
+    now = datetime.now(UTC)
+    window_start = now - LOGIN_WINDOW
+
+    # This table is shared by all API workers. The keyed fingerprint avoids storing
+    # the source IP or account name in the throttle records.
+    db.query(LoginAttempt).filter(
+        LoginAttempt.attempted_at < window_start,
+    ).delete(synchronize_session=False)
+    # Persist expiry pruning even when this request is itself rate-limited.
+    db.commit()
+    attempts = db.query(func.count(LoginAttempt.id)).filter(
+        LoginAttempt.fingerprint == fingerprint,
+        LoginAttempt.attempted_at >= window_start,
+    ).scalar() or 0
+    if attempts >= MAX_FAILED_LOGINS:
+        db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-            headers={"WWW-Authenticate": "Bearer"},
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many unsuccessful sign-in attempts. Try again in 15 minutes.",
+            headers={"Retry-After": str(int(LOGIN_WINDOW.total_seconds()))},
         )
-    
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User account is disabled"
-        )
-    
-    access_token = create_access_token(data={"sub": user.email, "user_id": user.id})
-    return {"access_token": access_token, "token_type": "bearer"}
+
+    user = db.query(User).filter(User.email == email).first()
+    password_hash = user.hashed_password if user else DUMMY_PASSWORD_HASH
+    password_matches = verify_password(form.password, password_hash)
+    if not user or not password_matches or not user.is_active:
+        db.add(LoginAttempt(fingerprint=fingerprint, attempted_at=now))
+        db.commit()
+        raise HTTPException(401, "Incorrect email or password", headers={"WWW-Authenticate": "Bearer"})
+
+    db.query(LoginAttempt).filter(LoginAttempt.fingerprint == fingerprint).delete(synchronize_session=False)
+    db.commit()
+    return TokenResponse(access_token=create_access_token(user.email))
 
 
 @router.get("/me", response_model=UserResponse)
-def get_current_user_info(current_user: User = Depends(get_current_user)):
-    """Get current user information"""
-    return current_user
+def me(user: User = Depends(get_current_user)):
+    return user

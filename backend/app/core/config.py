@@ -1,34 +1,41 @@
-from pydantic_settings import BaseSettings
 from functools import lru_cache
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    # App
-    APP_NAME: str = "AI Workspace Platform"
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    APP_NAME: str = "Aegis AI Workspace"
+    ENVIRONMENT: str = "development"
     API_V1_PREFIX: str = "/api/v1"
-    
-    # Database
-    DATABASE_URL: str = "postgresql://postgres:postgres@localhost:5432/ai_workspace"
-    
-    # Redis
-    REDIS_URL: str = "redis://localhost:6379/0"
-    
-    # Security
-    SECRET_KEY: str = "your-secret-key-change-in-production"
-    ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
-    
-    # Vector DB (pgvector)
-    VECTOR_DIMENSION: int = 1536  # OpenAI embedding dimension
-    
-    # LLM
-    LLM_API_KEY: str = ""
-    LLM_MODEL: str = "gpt-4o-mini"
-    
-    class Config:
-        env_file = ".env"
+    DATABASE_URL: str = "sqlite:///./aegis.db"
+    SECRET_KEY: str = Field(default="dev-only-change-me", min_length=8)
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    CORS_ORIGINS: str = "http://localhost:3000"
+    MAX_UPLOAD_BYTES: int = 1_048_576
+    TEST_DATABASE_URL: str = ""
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT.lower() == "production"
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    insecure_placeholders = {
+        "dev-only-change-me",
+        "replace-this-with-a-long-random-string-in-production",
+    }
+    if settings.is_production and (
+        settings.SECRET_KEY in insecure_placeholders or len(settings.SECRET_KEY) < 32
+    ):
+        raise RuntimeError(
+            "SECRET_KEY must be a unique random value of at least 32 characters in production"
+        )
+    return settings

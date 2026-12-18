@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
+// The dashboard is a static client application. Nginx supplies security headers
+// because Next.js does not apply custom headers during static export.
 const nextConfig: NextConfig = {
-  /* config options here */
-  reactCompiler: true,
+  output: "export",
 };
 
 export default nextConfig;

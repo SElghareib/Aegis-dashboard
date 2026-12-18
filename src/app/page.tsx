@@ -1,5 +1,5 @@
-import DashboardContent from "@/components/DashboardContent";
+import WorkspaceApp from "@/components/WorkspaceApp";
 
 export default function Home() {
-  return <DashboardContent />;
+  return <WorkspaceApp />;
 }

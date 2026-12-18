@@ -1,290 +1,104 @@
-from pydantic import BaseModel, EmailStr, Optional
-from typing import List, Dict, Any, Optional
-from ..models.enums import UserRole, DocumentStatus, RunStatus, ApprovalStatus
+from datetime import datetime
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
-# Auth schemas
-class Token(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-
-
-class TokenData(BaseModel):
-    email: Optional[str] = None
-    user_id: Optional[int] = None
+class ORMBase(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserCreate(BaseModel):
     email: EmailStr
-    password: str
-    full_name: Optional[str] = None
+    password: str = Field(min_length=10, max_length=128)
+    full_name: str | None = Field(default=None, max_length=120)
 
 
-class UserResponse(BaseModel):
+class UserResponse(ORMBase):
     id: int
-    email: str
-    full_name: Optional[str] = None
-    is_active: bool
-
-    class Config:
-        from_attributes = True
+    email: EmailStr
+    full_name: str | None
 
 
-class UserLogin(BaseModel):
+class LoginRequest(BaseModel):
     email: EmailStr
     password: str
 
 
-# Workspace schemas
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
 class WorkspaceCreate(BaseModel):
-    name: str
-    description: Optional[str] = None
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
 
 
-class WorkspaceResponse(BaseModel):
+class WorkspaceResponse(ORMBase):
     id: int
     name: str
-    description: Optional[str] = None
-
-    class Config:
-        from_attributes = True
+    description: str | None
 
 
-class WorkspaceMemberCreate(BaseModel):
-    user_id: int
-    role: UserRole = UserRole.MEMBER
-
-
-class WorkspaceMemberResponse(BaseModel):
-    id: int
-    user_id: int
-    workspace_id: int
-    role: UserRole
-
-    class Config:
-        from_attributes = True
-
-
-# Document schemas
-class DocumentCreate(BaseModel):
-    filename: str
-    content_type: Optional[str] = None
-    file_size: Optional[int] = None
-
-
-class DocumentResponse(BaseModel):
+class DocumentResponse(ORMBase):
     id: int
     workspace_id: int
     filename: str
-    file_path: Optional[str] = None
-    file_size: Optional[int] = None
-    content_type: Optional[str] = None
-    status: DocumentStatus
-    created_at: str
-
-    class Config:
-        from_attributes = True
+    content_type: str
+    size_bytes: int
+    status: str
+    created_at: datetime
 
 
-class DocumentChunkResponse(BaseModel):
-    id: int
-    document_id: int
-    chunk_index: int
-    content: str
-    metadata_json: Optional[Dict[str, Any]] = None
-
-    class Config:
-        from_attributes = True
-
-
-# Knowledge search schemas
-class KnowledgeSearchRequest(BaseModel):
-    query: str
-    workspace_id: int
-    limit: int = 5
-
-
-class KnowledgeSearchResult(BaseModel):
-    content: str
+class Source(BaseModel):
     document_id: int
     document_name: str
     chunk_index: int
+    excerpt: str
     score: float
-    metadata: Optional[Dict[str, Any]] = None
 
 
-# Agent schemas
-class AgentCreate(BaseModel):
-    name: str
-    description: Optional[str] = None
-    system_prompt: Optional[str] = None
+class AskRequest(BaseModel):
+    workspace_id: int
+    query: str = Field(min_length=3, max_length=2000)
+    request_action: bool = False
 
 
-class AgentResponse(BaseModel):
+class RunResponse(ORMBase):
     id: int
     workspace_id: int
-    name: str
-    description: Optional[str] = None
-    is_active: bool
-
-    class Config:
-        from_attributes = True
-
-
-class AgentToolResponse(BaseModel):
-    id: int
-    agent_id: int
-    tool_id: int
-    is_enabled: bool
-
-    class Config:
-        from_attributes = True
+    query: str
+    answer: str | None
+    status: str
+    created_at: datetime
+    sources: list[Source] = Field(default_factory=list)
 
 
-# Tool schemas
-class ToolResponse(BaseModel):
-    id: int
-    name: str
-    description: Optional[str] = None
-    schema_json: Optional[Dict[str, Any]] = None
-
-    class Config:
-        from_attributes = True
-
-
-# Automation schemas
-class AutomationStepCreate(BaseModel):
-    step_order: int
-    step_type: str
-    config: Optional[Dict[str, Any]] = None
-
-
-class AutomationCreate(BaseModel):
-    name: str
-    description: Optional[str] = None
-    trigger_config: Optional[Dict[str, Any]] = None
-    steps: List[AutomationStepCreate] = []
-
-
-class AutomationResponse(BaseModel):
-    id: int
-    workspace_id: int
-    name: str
-    description: Optional[str] = None
-    is_active: bool
-
-    class Config:
-        from_attributes = True
-
-
-class AutomationStepResponse(BaseModel):
-    id: int
-    automation_id: int
-    step_order: int
-    step_type: str
-    config: Optional[Dict[str, Any]] = None
-
-    class Config:
-        from_attributes = True
-
-
-# Run schemas
-class RunCreate(BaseModel):
-    automation_id: Optional[int] = None
-    agent_id: Optional[int] = None
-    input_data: Optional[Dict[str, Any]] = None
-
-
-class RunResponse(BaseModel):
-    id: int
-    workspace_id: int
-    automation_id: Optional[int] = None
-    agent_id: Optional[int] = None
-    status: RunStatus
-    input_data: Optional[Dict[str, Any]] = None
-    output_data: Optional[Dict[str, Any]] = None
-    error_message: Optional[str] = None
-    started_at: Optional[str] = None
-    completed_at: Optional[str] = None
-    created_at: str
-
-    class Config:
-        from_attributes = True
-
-
-class RunStepResponse(BaseModel):
+class ApprovalResponse(ORMBase):
     id: int
     run_id: int
-    step_order: int
-    step_type: str
-    action: Optional[str] = None
-    input_data: Optional[Dict[str, Any]] = None
-    output_data: Optional[Dict[str, Any]] = None
-    error_message: Optional[str] = None
-    duration_ms: Optional[int] = None
-
-    class Config:
-        from_attributes = True
-
-
-# Approval schemas
-class ApprovalCreate(BaseModel):
-    run_id: Optional[int] = None
-    requested_action: str
-    action_details: Optional[Dict[str, Any]] = None
-
-
-class ApprovalResponse(BaseModel):
-    id: int
-    workspace_id: int
-    run_id: Optional[int] = None
-    requested_action: str
-    action_details: Optional[Dict[str, Any]] = None
-    status: ApprovalStatus
-    requested_by: Optional[int] = None
-    reviewed_by: Optional[int] = None
-    review_comment: Optional[str] = None
-    created_at: str
-    reviewed_at: Optional[str] = None
-
-    class Config:
-        from_attributes = True
+    action: str
+    status: str
+    comment: str | None
+    created_at: datetime
 
 
 class ApprovalDecision(BaseModel):
     approved: bool
-    comment: Optional[str] = None
+    comment: str | None = Field(default=None, max_length=1000)
 
 
-# Audit log schemas
-class AuditLogResponse(BaseModel):
+class AuditResponse(ORMBase):
     id: int
-    workspace_id: int
-    actor_id: Optional[int] = None
+    actor_id: int | None
     action: str
-    resource_type: Optional[str] = None
-    resource_id: Optional[int] = None
-    details: Optional[Dict[str, Any]] = None
-    created_at: str
-
-    class Config:
-        from_attributes = True
+    resource_type: str
+    resource_id: int | None
+    created_at: datetime
 
 
-# Assistant/chat schemas
-class ChatMessage(BaseModel):
-    role: str
-    content: str
+class Message(BaseModel):
+    message: str
 
 
-class ChatRequest(BaseModel):
-    workspace_id: int
-    messages: List[ChatMessage]
-    mode: str = "ask"  # ask, investigate, act
-
-
-class ChatResponse(BaseModel):
-    response: str
-    sources: List[KnowledgeSearchResult] = []
-    tool_calls: List[Dict[str, Any]] = []
-    run_id: Optional[int] = None
+Role = Literal["owner", "admin", "member", "viewer"]

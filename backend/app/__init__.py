@@ -1,1 +1,1 @@
-# Empty __init__.py for app package
+"""Aegis backend application."""

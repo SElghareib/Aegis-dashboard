@@ -1,0 +1,11 @@
+[
+  {"query": "How long do customers have to request a refund?", "expected_document": "refunds.txt"},
+  {"query": "What proof is required for a refund?", "expected_document": "refunds.txt"},
+  {"query": "Are digital purchases eligible for refunds?", "expected_document": "refunds.txt"},
+  {"query": "Where is the customer data stored?", "expected_document": "privacy.txt"},
+  {"query": "How long are account records retained?", "expected_document": "privacy.txt"},
+  {"query": "How can a user delete their personal data?", "expected_document": "privacy.txt"},
+  {"query": "What are the support hours?", "expected_document": "support.txt"},
+  {"query": "How quickly does emergency support respond?", "expected_document": "support.txt"},
+  {"query": "What is the capital city of Mars?", "expected_document": null}
+]

@@ -1,245 +1,175 @@
-# AI Workspace Platform
+# Aegis — Grounded AI Workspace
 
-A production-style AI SaaS platform that connects your company's knowledge to automated workflows. Built as a comprehensive portfolio project demonstrating full-stack engineering, AI integration, and production-ready architecture.
+Aegis is a multi-tenant knowledge workspace that answers questions from your documents, shows the exact supporting passages, and puts sensitive actions behind human approval.
 
-## 🏗 Architecture
+**Portfolio thesis:** valuable AI is not a chat box. It is retrieval you can inspect, permissions you can test, and operations you can audit.
 
-```
-                    ┌────────────────────────────┐
-                    │       Next.js Frontend     │
-                    │                            │
-                    │ Dashboard                  │
-                    │ Knowledge Center           │
-                    │ AI Assistant               │
-                    │ Automations                │
-                    │ Runs / Approvals           │
-                    └──────────────┬─────────────┘
-                                   │
-                              REST / API
-                                   │
-                                   ▼
-                    ┌────────────────────────────┐
-                    │       Python Backend       │
-                    │         FastAPI            │
-                    ├────────────────────────────┤
-                    │ Auth / Users / Workspaces  │
-                    │ Business Logic             │
-                    │ RAG API                    │
-                    │ Agent API                  │
-                    │ Automation API             │
-                    │ Permissions                │
-                    └───────┬───────────┬────────┘
-                            │           │
-                  ┌─────────┘           └─────────┐
-                  ▼                               ▼
-        ┌──────────────────┐             ┌──────────────────┐
-        │ PostgreSQL       │             │ Vector Database  │
-        │ Users            │             │ Documents        │
-        │ Workspaces       │             │ Embeddings       │
-        │ Tasks            │             │ Metadata         │
-        │ Runs             │             └──────────────────┘
-        │ Audit logs       │
-        └──────────────────┘
+> **Implementation status:** the core workflow is implemented and API-backed. Aegis is **private/local-only**: deterministic TF-IDF retrieval and extractive answers run inside the backend, with no external model calls, fabricated embeddings, or random demo outcomes. See [the local-only policy](docs/LOCAL_ONLY.md) and [roadmap](docs/ROADMAP.md).
+
+## Core workflow
+
+1. Create an account and receive an isolated personal workspace.
+2. Upload a UTF-8 `.txt`, `.md`, or `.csv` document (maximum 1 MiB).
+3. Aegis chunks and indexes the document in PostgreSQL-compatible relational storage.
+4. Ask a question and receive an answer with source document, chunk, and relevance score.
+5. Optionally request a governed export; an administrator or owner must approve it.
+6. Inspect workspace-scoped audit events.
+
+## Architecture
+
+```text
+Next.js + TypeScript UI
+        │  typed REST client / bearer JWT
+        ▼
+FastAPI API ── authorization ── workspace-scoped queries
+        │
+        ├── SQLAlchemy models (users, login attempts, memberships, documents, chunks, runs, approvals, audit)
+        ├── TF-IDF retrieval + extractive answer composition
+        └── SQLite locally / PostgreSQL in deployed environments
 ```
 
-## ✨ Features
+The current design deliberately avoids infrastructure that the product does not yet need. There is no pretend vector database, no fake worker, and no simulated agent trace. The retrieval algorithm is explainable and deterministic, which also makes it straightforward to test.
 
-### Core Capabilities
-- **Multi-workspace architecture** with proper tenancy isolation
-- **Role-based access control** (Owner, Admin, Member, Viewer)
-- **Document management** with background indexing
-- **RAG-powered knowledge search** with citations
-- **AI agents** with tool execution
-- **Automation workflows** with step-by-step execution
-- **Human approval system** for sensitive actions
-- **Complete audit logging** for compliance
-
-### Technical Highlights
-- JWT-based authentication
-- PostgreSQL with pgvector for vector embeddings
-- Redis for caching and task queues
-- Async background processing
-- Comprehensive API with OpenAPI docs
-- Docker containerization
-- CI/CD ready
-
-## 🚀 Quick Start
+## Quick start
 
 ### Prerequisites
-- Docker & Docker Compose
-- Node.js 18+ (for local development)
-- Python 3.11+ (for local development)
 
-### Using Docker Compose (Recommended)
+- Python 3.12+
+- Node.js 22+
+- npm
 
-```bash
-# Start all services
-docker-compose up -d
-
-# Access the application
-# Frontend: http://localhost:3000
-# Backend API: http://localhost:8000
-# API Docs: http://localhost:8000/docs
-```
-
-### Local Development
-
-#### Backend Setup
+### Backend
 
 ```bash
 cd backend
-
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install dependencies
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-
-# Set environment variables
-export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/ai_workspace
-export REDIS_URL=redis://localhost:6379/0
-export SECRET_KEY=your-secret-key
-
-# Run database migrations (tables are created automatically)
-# Start the server
+cp ../.env.example ../.env
+# Set SECRET_KEY in .env before using a shared environment.
 uvicorn app.main:app --reload --port 8000
 ```
 
-#### Frontend Setup
+API documentation: <http://localhost:8000/docs>
+
+### Frontend
 
 ```bash
-# Install dependencies
-npm install
-
-# Start development server
+npm ci
 npm run dev
 ```
 
-## 📁 Project Structure
+Open <http://localhost:3000>. If the API runs elsewhere, set `NEXT_PUBLIC_API_URL` before building.
 
-```
-/workspace
-├── backend/                 # FastAPI backend
-│   ├── app/
-│   │   ├── core/           # Config, database, security
-│   │   ├── models/         # SQLAlchemy models
-│   │   ├── schemas/        # Pydantic schemas
-│   │   ├── routers/        # API endpoints
-│   │   ├── services/       # Business logic
-│   │   └── main.py         # Application entry point
-│   ├── tests/              # Test suite
-│   ├── requirements.txt    # Python dependencies
-│   └── Dockerfile          # Backend container
-├── src/                    # Next.js frontend
-│   ├── app/               # App router pages
-│   ├── components/        # React components
-│   └── ...
-├── docker-compose.yml      # Multi-container setup
-├── Dockerfile.frontend    # Frontend container
-└── README.md
-```
-
-## 🔑 API Endpoints
-
-### Authentication
-- `POST /api/v1/auth/register` - Register new user
-- `POST /api/v1/auth/login` - Login and get token
-- `GET /api/v1/auth/me` - Get current user
-
-### Workspaces
-- `GET /api/v1/workspaces/` - List user's workspaces
-- `POST /api/v1/workspaces/` - Create workspace
-- `GET /api/v1/workspaces/{id}` - Get workspace details
-- `POST /api/v1/workspaces/{id}/documents/upload` - Upload document
-
-### Knowledge
-- `GET /api/v1/knowledge/{workspace_id}/documents` - List documents
-- `DELETE /api/v1/knowledge/documents/{id}` - Delete document
-- `POST /api/v1/knowledge/search` - Search knowledge base
-- `POST /api/v1/knowledge/{workspace_id}/index/{document_id}` - Index document
-
-### Agents & Runs
-- `GET /api/v1/agents/{workspace_id}` - List agents
-- `POST /api/v1/agents/{workspace_id}` - Create agent
-- `POST /api/v1/agents/{workspace_id}/run` - Execute agent
-- `GET /api/v1/agents/runs/{id}` - Get run details
-- `GET /api/v1/agents/runs/{id}/steps` - Get execution trace
-
-### Approvals
-- `GET /api/v1/approvals/{workspace_id}` - List pending approvals
-- `POST /api/v1/approvals/{id}/approve` - Approve/reject action
-
-### Audit
-- `GET /api/v1/audit/{workspace_id}` - Get audit logs
-
-## 👥 Roles & Permissions
-
-| Action | Viewer | Member | Admin | Owner |
-|--------|--------|--------|-------|-------|
-| Ask AI | ✓ | ✓ | ✓ | ✓ |
-| View documents | ✓ | ✓ | ✓ | ✓ |
-| Upload documents | — | ✓ | ✓ | ✓ |
-| Create automation | — | ✓ | ✓ | ✓ |
-| Approve actions | — | — | ✓ | ✓ |
-| Manage members | — | — | — | ✓ |
-
-## 🧪 Testing
+### Docker
 
 ```bash
-cd backend
-
-# Run unit tests
-pytest
-
-# Run with coverage
-pytest --cov=app
+cp .env.example .env
+# Generate and set SECRET_KEY and POSTGRES_PASSWORD (for example: `openssl rand -hex 32`).
+# The Compose stack refuses to start with an unset database password.
+# For remote use, set NEXT_PUBLIC_API_URL to the browser-reachable HTTPS API origin.
+docker compose up --build
 ```
 
-## 🎯 Demo Flow
+The Compose stack runs PostgreSQL 16, applies Alembic migrations before starting the API, and uses a persistent database volume. Set unique random `SECRET_KEY` and `POSTGRES_PASSWORD` values in `.env`; Compose has no known default database password. For remote use, set `NEXT_PUBLIC_API_URL` to the browser-reachable HTTPS API origin. The stack is intended for single-host evaluation, not managed production hosting.
 
-1. **Sign up** and create a workspace
-2. **Upload documents** (policies, product docs, FAQs)
-3. **Index documents** to make them searchable
-4. **Ask questions** using the AI assistant
-5. **Create an automation** workflow
-6. **Execute agent** to investigate customer issues
-7. **Review and approve** actions requiring human oversight
-8. **View execution traces** and audit logs
+### Browser workflow test
 
-## 🛠 Tech Stack
+With the API running on port 8000:
 
-### Backend
-- **FastAPI** - Modern Python web framework
-- **SQLAlchemy** - ORM for database operations
-- **PostgreSQL** - Primary database
-- **pgvector** - Vector similarity search
-- **Redis** - Caching and task queues
-- **Pydantic** - Data validation
-- **JWT** - Authentication
+```bash
+npm ci
+npm run build
+npm install --prefix e2e
+npx --prefix e2e playwright install --with-deps chromium
+# Start the API on port 8000, then:
+npm --prefix e2e test
+```
 
-### Frontend
-- **Next.js 14** - React framework with App Router
-- **TypeScript** - Type safety
-- **Tailwind CSS** - Styling
-- **Framer Motion** - Animations
+The responsive workspace includes searchable source and answer libraries, citation details, workspace switching, an approval queue, and an audit timeline. The Playwright suite runs the complete register → upload → cited answer → approval → download workflow on desktop and a phone-width touch viewport.
 
-### DevOps
-- **Docker** - Containerization
-- **Docker Compose** - Multi-container orchestration
-- **GitHub Actions** - CI/CD (configured)
+## Verification
 
-## 📝 License
+```bash
+# Backend
+cd backend
+pip install -r requirements.txt ruff pip-audit
+pip-audit -r requirements.txt
+pytest tests --cov=app --cov-report=term-missing
+ruff check app tests migrations scripts
+python scripts/evaluate_retrieval.py
 
-MIT License - see LICENSE file for details
+# Optional PostgreSQL integration test (use a disposable database)
+export TEST_DATABASE_URL=postgresql+psycopg2://aegis:test-password@localhost:5432/aegis_test
+pytest tests/test_postgres.py
 
-## 🎓 Portfolio Context
+# Frontend
+npm ci
+npm audit
+npm run lint
+npm run typecheck
+npm run build
+```
 
-This is **Project 3** in a three-part AI engineering portfolio:
+CI enforces Python and npm dependency audits, backend lint/tests, migration round-trips, retrieval evaluation, frontend lint/type-check/build, responsive browser E2E, Docker Compose configuration, and a full Compose build/startup smoke test on pull requests.
 
-1. **Project 1**: Qwen RAG Knowledge Engine - Retrieval and embeddings
-2. **Project 2**: Agentic Automation Engine - Tool calling and orchestration  
-3. **Project 3**: AI SaaS Platform - Full-stack production application
+Tests cover authentication, transactional registration, cross-tenant denial, upload validation, real retrieval, cited answers, approval transitions, double-review prevention, audit events, and honest no-result behavior.
 
-Together they demonstrate: AI + Backend + Frontend + Data + APIs + Systems + DevOps + Product thinking
-"# Aegis-dashboard" 
+## API surface
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Create user, workspace, and owner membership atomically |
+| POST | `/api/v1/auth/login` | Exchange credentials for a bearer token |
+| GET | `/api/v1/auth/me` | Current user |
+| GET/POST | `/api/v1/workspaces` | List/create workspaces |
+| GET | `/api/v1/workspaces/{id}` | Workspace detail |
+| GET/POST | `/api/v1/knowledge/{id}/documents` | List/upload and index documents |
+| GET/DELETE | `/api/v1/knowledge/documents/{id}` | Inspect/delete document |
+| POST | `/api/v1/runs` | Ask a grounded question |
+| GET | `/api/v1/runs/{id}` | Run and citations |
+| GET | `/api/v1/workspaces/{id}/runs` | Recent answer history |
+| GET | `/api/v1/workspaces/{id}/approvals` | Approval queue (admin+) |
+| POST | `/api/v1/approvals/{id}/decision` | Approve/reject (admin+) |
+| GET | `/api/v1/approvals/{id}/export` | Download the grounded summary after approval (workspace member+) |
+| GET | `/api/v1/workspaces/{id}/audit` | Audit trail (admin+) |
+| GET | `/health/live`, `/health/ready` | Liveness/readiness |
+
+## Security model
+
+- Passwords are bcrypt-hashed; JWTs expire and are verified against the active user. Failed sign-ins are throttled to five attempts per 15-minute window for each keyed client/account fingerprint.
+- Workspace membership is checked on every resource operation.
+- Cross-workspace object IDs are denied.
+- Viewer/member/admin/owner role hierarchy is centralized in one dependency.
+- Admins cannot approve their own request unless they are the workspace owner.
+- Approved summary downloads re-check workspace membership and approval status; rejected or pending requests cannot be exported.
+- Each successful export is recorded as an `approval.exported` audit event.
+- Upload type and size are validated; only UTF-8 text formats are accepted.
+- Production startup rejects known placeholder secrets and secrets shorter than 32 characters.
+- Audit events never store document content or credentials.
+
+This is portfolio software, not a certification claim. Complete a deployment-specific threat model before handling sensitive real-world data.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Decision records](docs/DECISIONS.md)
+- [Operations](docs/OPERATIONS.md)
+- [Security](docs/SECURITY.md)
+- [Private / local-only policy](docs/LOCAL_ONLY.md)
+- [Testing](docs/TESTING.md)
+- [Roadmap and limitations](docs/ROADMAP.md)
+- [Portfolio case study](docs/CASE_STUDY.md)
+- [Delivery status](SPRINT_STATUS.md)
+- [Release evidence](docs/RELEASE_EVIDENCE.md)
+
+## Tech stack
+
+**Frontend:** Next.js App Router, React, TypeScript, Tailwind CSS, Lucide icons.  
+**Backend:** FastAPI, Pydantic, SQLAlchemy, PyJWT, bcrypt.  
+**Storage:** SQLite for zero-configuration local development; PostgreSQL 16 with Alembic migrations in Docker/CI.  
+**Quality:** pytest, coverage, Ruff, ESLint, TypeScript, GitHub Actions.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

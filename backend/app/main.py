@@ -1,56 +1,78 @@
-from fastapi import FastAPI, Depends
-from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.orm import Session
-from .core.database import engine, Base, get_db
-from .core.config import get_settings
-from .routers import auth, workspaces, knowledge, agents, approvals, audit
 import logging
+import time
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from fastapi import Depends, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from .core.config import get_settings
+from .core.database import Base, engine, get_db
+from .routers import approvals, auth, documents, runs, workspaces
 
 settings = get_settings()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-# Create database tables
-Base.metadata.create_all(bind=engine)
+# Local development and tests are zero-configuration. Production runs Alembic explicitly.
+if not settings.is_production:
+    Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title=settings.APP_NAME,
-    description="AI Workspace Platform - Connect knowledge, automate workflows",
-    version="1.0.0"
+    version="0.2.0",
+    description="Private, grounded AI knowledge workspace",
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
 )
-
-# CORS middleware for frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:3001"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
-
-
-@app.get("/health")
-def health_check():
-    """Health check endpoint"""
-    return {"status": "healthy", "service": settings.APP_NAME}
-
-
-# Include routers
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(workspaces.router, prefix=settings.API_V1_PREFIX)
-app.include_router(knowledge.router, prefix=settings.API_V1_PREFIX)
-app.include_router(agents.router, prefix=settings.API_V1_PREFIX)
+app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
+app.include_router(runs.router, prefix=settings.API_V1_PREFIX)
 app.include_router(approvals.router, prefix=settings.API_V1_PREFIX)
-app.include_router(audit.router, prefix=settings.API_V1_PREFIX)
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    started = time.perf_counter()
+    response = await call_next(request)
+    response.headers["X-Process-Time-Ms"] = str(round((time.perf_counter() - started) * 1000, 2))
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.url.path.startswith(settings.API_V1_PREFIX):
+        response.headers["Cache-Control"] = "no-store"
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_error(request: Request, exc: SQLAlchemyError):
+    logging.exception("Database request failed: %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "A database error occurred"})
+
+
+@app.get("/health/live")
+def live():
+    return {"status": "alive"}
+
+
+@app.get("/health/ready")
+def ready(db=Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {"status": "ready"}
 
 
 @app.get("/")
 def root():
-    """Root endpoint"""
-    return {
-        "name": settings.APP_NAME,
-        "version": "1.0.0",
-        "docs": "/docs"
-    }
+    return {"name": settings.APP_NAME, "version": app.version, "docs": None if settings.is_production else "/docs"}
