@@ -98,3 +98,54 @@ def test_service_client_cannot_escalate_scopes(client, monkeypatch):
         data={"grant_type": "client_credentials", "scope": "knowledge:search approvals:decide"},
     )
     assert response.status_code == 400
+
+
+def test_service_client_rejects_malformed_workspace_grants(client, monkeypatch):
+    monkeypatch.setattr(
+        service_auth.get_settings(),
+        "SERVICE_TOKEN_SIGNING_KEY",
+        "aegis-service-token-signing-key-with-32-plus-characters",
+    )
+    config = {
+        "nexus-oms": {
+            "secret": "nexus-aegis-test-secret-that-is-long-enough",
+            "scopes": ["knowledge:search"],
+            # bool is an int subclass in Python; it must not become workspace ID 1.
+            "workspace_ids": [True],
+        }
+    }
+    monkeypatch.setattr(service_auth, "_load_service_clients", lambda: config)
+
+    response = client.post(
+        "/api/v1/integrations/token",
+        auth=("nexus-oms", config["nexus-oms"]["secret"]),
+        data={"grant_type": "client_credentials", "scope": "knowledge:search"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Service workspace allowlist is invalid"
+
+
+def test_service_client_rejects_non_string_scope_configuration(client, monkeypatch):
+    monkeypatch.setattr(
+        service_auth.get_settings(),
+        "SERVICE_TOKEN_SIGNING_KEY",
+        "aegis-service-token-signing-key-with-32-plus-characters",
+    )
+    config = {
+        "nexus-oms": {
+            "secret": "nexus-aegis-test-secret-that-is-long-enough",
+            "scopes": ["knowledge:search", None],
+            "workspace_ids": [1],
+        }
+    }
+    monkeypatch.setattr(service_auth, "_load_service_clients", lambda: config)
+
+    response = client.post(
+        "/api/v1/integrations/token",
+        auth=("nexus-oms", config["nexus-oms"]["secret"]),
+        data={"grant_type": "client_credentials", "scope": "knowledge:search"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Service scope configuration is invalid"
