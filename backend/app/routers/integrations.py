@@ -62,7 +62,7 @@ def search_knowledge(
     if workspace is None:
         raise HTTPException(status_code=404, detail="Workspace not found")
 
-    answer, citations = answer_query(db, request.workspace_id, request.query)
+    answer, citations = answer_query(db, request.workspace_id, request.query, limit=request.top_k)
     selected = citations[: request.top_k]
     return KnowledgeSearchResponse(
         workspace_id=request.workspace_id,
