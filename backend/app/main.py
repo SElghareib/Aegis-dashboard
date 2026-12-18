@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .core.config import get_settings
 from .core.database import Base, engine, get_db
-from .routers import approvals, auth, documents, runs, workspaces
+from .routers import approvals, auth, documents, integrations, runs, workspaces
 
 settings = get_settings()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -34,6 +34,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
+app.include_router(integrations.router, prefix=settings.API_V1_PREFIX)
 app.include_router(workspaces.router, prefix=settings.API_V1_PREFIX)
 app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
 app.include_router(runs.router, prefix=settings.API_V1_PREFIX)
