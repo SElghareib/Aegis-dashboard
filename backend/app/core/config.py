@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str = Field(default="dev-only-change-me", min_length=8)
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     SERVICE_CLIENTS_JSON: str = "{}"
+    SERVICE_TOKEN_SIGNING_KEY: str = ""
     SERVICE_TOKEN_TTL_SECONDS: int = Field(default=900, ge=60, le=3600)
     CORS_ORIGINS: str = "http://localhost:3000"
     MAX_UPLOAD_BYTES: int = 1_048_576
