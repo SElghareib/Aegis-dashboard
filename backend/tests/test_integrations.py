@@ -1,5 +1,3 @@
-import pytest
-
 from app.core import service_auth
 from conftest import login, register, workspace_id
 
