@@ -13,7 +13,7 @@ from typing import Any
 
 import jwt
 from fastapi import Depends, Form, HTTPException, status
-from fastapi.security import HTTPBasic, HTTPBasicCredentials, HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBasic, HTTPBasicCredentials, HTTPBearer
 from jwt import PyJWTError
 
 from .config import get_settings
@@ -66,7 +66,7 @@ def issue_service_token(
 
     client = _load_service_clients().get(credentials.username)
     configured_secret = client.get("secret", "") if isinstance(client, dict) else ""
-    if len(configured_secret) < 32 or not secrets.compare_digest(credentials.password, configured_secret):
+    if not isinstance(configured_secret, str) or len(configured_secret) < 32 or not secrets.compare_digest(credentials.password, configured_secret):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid client credentials",
@@ -81,8 +81,8 @@ def issue_service_token(
     try:
         workspace_ids = {int(value) for value in client.get("workspace_ids", [])}
     except (TypeError, ValueError) as exc:
-        raise HTTPException(status_code=503, detail="Service workspace allowlist is invalid") from exc
-    if any(workspace_id <= 0 for workspace_id in workspace_ids):
+        raise HTTPException(status_code=503, detail="Service workspace allowlist is invalid or empty") from exc
+    if not workspace_ids or any(workspace_id <= 0 for workspace_id in workspace_ids):
         raise HTTPException(status_code=503, detail="Service workspace allowlist is invalid")
 
     now = datetime.now(UTC)
