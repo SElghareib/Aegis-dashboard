@@ -41,7 +41,7 @@ def _signing_key() -> str:
 def _load_service_clients() -> dict[str, dict[str, Any]]:
     raw = get_settings().SERVICE_CLIENTS_JSON
     try:
-        clients = json.loads(raw)
+        clients = json.loads(raw.strip() or "{}")
     except (TypeError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=503, detail="Service authentication is misconfigured") from exc
     if not isinstance(clients, dict):
