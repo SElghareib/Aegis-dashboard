@@ -86,8 +86,8 @@ def search(db: Session, workspace_id: int, query: str, limit: int = 4) -> list[d
     return sorted(scored, key=lambda item: item["score"], reverse=True)[:limit]
 
 
-def answer_query(db: Session, workspace_id: int, query: str) -> tuple[str, list[dict]]:
-    sources = search(db, workspace_id, query)
+def answer_query(db: Session, workspace_id: int, query: str, limit: int = 4) -> tuple[str, list[dict]]:
+    sources = search(db, workspace_id, query, limit=limit)
     if not sources:
         return "I could not find relevant information in this workspace's indexed documents.", []
     sentences = []
