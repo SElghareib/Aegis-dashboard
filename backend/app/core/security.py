@@ -36,6 +36,8 @@ def get_current_user(token: str | None = Depends(oauth2_scheme), db: Session = D
         raise credentials_error
     try:
         payload = jwt.decode(token, get_settings().SECRET_KEY, algorithms=["HS256"])
+        if payload.get("token_use") == "service":
+            raise credentials_error
         email = payload.get("sub")
     except jwt.PyJWTError as exc:
         raise credentials_error from exc
