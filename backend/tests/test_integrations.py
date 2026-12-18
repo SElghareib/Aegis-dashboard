@@ -34,6 +34,10 @@ def test_service_client_can_search_only_its_allowlisted_workspace(client, monkey
     token = token_response.json()["access_token"]
     service_headers = {"Authorization": f"Bearer {token}"}
 
+    # A machine identity must never become a human workspace member by accident.
+    user_endpoint = client.get("/api/v1/auth/me", headers=service_headers)
+    assert user_endpoint.status_code == 401
+
     search = client.post(
         "/api/v1/integrations/knowledge/search",
         headers=service_headers,
