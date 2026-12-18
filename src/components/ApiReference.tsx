@@ -138,11 +138,11 @@ export default function ApiReference() {
           <div><span className="eyebrow">Copy-ready requests</span><h3>Connect a trusted service</h3></div>
         </div>
         <article className="api-code-card">
-          <div className="api-code-heading"><div><strong>01 · Exchange client credentials</strong><span>Keep CLIENT_SECRET in the calling service's secret store.</span></div><CopyButton value={tokenExample} label="Copy cURL" /></div>
+          <div className="api-code-heading"><div><strong>01 · Exchange client credentials</strong><span>Keep CLIENT_SECRET in the calling service&apos;s secret store.</span></div><CopyButton value={tokenExample} label="Copy cURL" /></div>
           <pre><code>{tokenExample}</code></pre>
         </article>
         <article className="api-code-card">
-          <div className="api-code-heading"><div><strong>02 · Search an allowed workspace</strong><span>Replace the workspace ID with one in the service client's allowlist.</span></div><CopyButton value={searchExample} label="Copy cURL" /></div>
+          <div className="api-code-heading"><div><strong>02 · Search an allowed workspace</strong><span>Replace the workspace ID with one in the service client&apos;s allowlist.</span></div><CopyButton value={searchExample} label="Copy cURL" /></div>
           <pre><code>{searchExample}</code></pre>
         </article>
       </div>
