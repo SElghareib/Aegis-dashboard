@@ -88,6 +88,31 @@ npm --prefix e2e test
 
 The responsive workspace includes searchable source and answer libraries, citation details, workspace switching, an approval queue, and an audit timeline. The Playwright suite runs the complete register → upload → cited answer → approval → download workflow on desktop and a phone-width touch viewport.
 
+
+## Shared demo accounts and sample workspace
+
+Aegis uses the same three local demo identities as Nexus OMS:
+
+| Role | Email | Password |
+|---|---|---|
+| Owner / administrator | `admin@nexus.dev` | `NexusAdmin123!` |
+| Administrator / operator | `operator@nexus.dev` | `NexusOperator123!` |
+| Viewer | `viewer@nexus.dev` | `NexusViewer123!` |
+
+The corresponding `DEMO_*_PASSWORD` settings can be overridden in `.env`. The seeder only creates missing accounts; it does not reset a password or delete existing data. These credentials are for local portfolio demos and must not be used in production.
+
+After the database migrations have completed, seed the shared workspace and its sample content:
+
+```bash
+# Docker Compose marks the running API as production, so explicitly mark this
+# one-off seeder process as a demo task.
+docker compose run --rm -e ENVIRONMENT=demo backend python -m scripts.seed_demo
+```
+
+The shared `Platform Demo Workspace` includes four searchable Markdown policies, five saved grounded questions and answers, and one pending export approval. Sign in with any of the three accounts to inspect the same documents and answer history. Owners can review the pending approval; viewers can inspect but cannot upload or approve.
+
+The operation is idempotent and does not run automatically when the API starts. Existing user passwords and non-demo workspaces are left untouched.
+
 ## Verification
 
 ```bash
