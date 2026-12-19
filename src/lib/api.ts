@@ -344,8 +344,7 @@ export const api = {
   approvals: async (id: number): Promise<Approval[]> => {
     requireRole("admin");
     return readStore().approvals
-      .filter((item) => readStore().workspaces.some((space) => space.id === id))
-      .map(({ requested_by: _requestedBy, ...approval }) => approval);
+      .filter((item) => readStore().workspaces.some((space) => space.id === id));
   },
 
   decide: async (id: number, approved: boolean): Promise<Approval> => {
