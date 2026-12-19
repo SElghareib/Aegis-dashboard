@@ -3,7 +3,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.security import verify_password
-from app.models import Approval, Base, Document, Membership, Run, User, Workspace
+from app.core.database import Base
+from app.models import Approval, Document, Membership, Run, User, Workspace
 from scripts.seed_demo import (
     ADMIN_EMAIL,
     DEMO_QUESTIONS,
