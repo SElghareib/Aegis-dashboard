@@ -3,7 +3,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: aegis
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting Docker Compose}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aegis-demo-local-only}
       POSTGRES_DB: aegis
     volumes:
       - aegis-postgres:/var/lib/postgresql/data
@@ -16,10 +16,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
-    env_file: .env
     environment:
       ENVIRONMENT: production
-      DATABASE_URL: postgresql+psycopg2://aegis:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting Docker Compose}@db:5432/aegis
+      DATABASE_URL: postgresql+psycopg2://aegis:${POSTGRES_PASSWORD:-aegis-demo-local-only}@db:5432/aegis
     command: ["alembic", "upgrade", "head"]
     depends_on:
       db:
@@ -28,10 +27,16 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
-    env_file: .env
     environment:
-      ENVIRONMENT: production
-      DATABASE_URL: postgresql+psycopg2://aegis:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting Docker Compose}@db:5432/aegis
+      ENVIRONMENT: demo
+      DATABASE_URL: postgresql+psycopg2://aegis:${POSTGRES_PASSWORD:-aegis-demo-local-only}@db:5432/aegis
+      SECRET_KEY: ${AEGIS_SECRET_KEY:-local-demo-only-signing-key-change-before-deployment}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-NexusAdmin123!}
+      DEMO_OPERATOR_PASSWORD: ${DEMO_OPERATOR_PASSWORD:-NexusOperator123!}
+      DEMO_VIEWER_PASSWORD: ${DEMO_VIEWER_PASSWORD:-NexusViewer123!}
+      SERVICE_TOKEN_SIGNING_KEY: ${SERVICE_TOKEN_SIGNING_KEY:-local-demo-service-token-signing-key-change-before-deployment}
+      SERVICE_CLIENTS_JSON: ${SERVICE_CLIENTS_JSON:-{"nexus-oms":{"secret":"local-demo-nexus-aegis-client-secret-change-before-deployment","scopes":["knowledge:search","integrations:health"],"workspace_ids":[1]}}}
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002
     ports: ["${AEGIS_API_PORT:-8002}:8000"]
     depends_on:
       migrate:
@@ -46,7 +51,7 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8002}
+        NEXT_PUBLIC_API_URL: ""
     ports: ["${AEGIS_FRONTEND_PORT:-3001}:3000"]
     depends_on:
       backend:
