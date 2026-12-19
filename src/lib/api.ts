@@ -7,7 +7,6 @@
 
 import type { Approval, AuditEvent, DocumentItem, Run, Source, User, Workspace } from "./types";
 
-export const API_URL = "";
 export const DEMO_MODE = true;
 
 const TOKEN_KEY = "aegis.demo.access_token";
