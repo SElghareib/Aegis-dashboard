@@ -19,6 +19,11 @@ const viewItems: { id: View; label: string; shortLabel: string; icon: typeof Lay
   { id: "api", label: "API reference", shortLabel: "API", icon: Code2 },
 ];
 
+function preferredWorkspace(spaces: Workspace[]) {
+  // The shared demo workspace should open first for the seeded portfolio accounts.
+  return spaces.find(space => space.name === "Platform Demo Workspace") || spaces[0] || null;
+}
+
 function formatDate(value: string, compact = false) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Unknown date";
@@ -189,8 +194,9 @@ export default function WorkspaceApp() {
         if (!active) return;
         setUser(me);
         setWorkspaces(spaces);
-        setWorkspace(spaces[0] || null);
-        if (spaces[0]) await refresh(spaces[0].id);
+        const firstWorkspace = preferredWorkspace(spaces);
+        setWorkspace(firstWorkspace);
+        if (firstWorkspace) await refresh(firstWorkspace.id);
         await checkHealth();
       } catch {
         setToken(null);
@@ -205,8 +211,9 @@ export default function WorkspaceApp() {
   async function acceptAuthentication(me: User) {
     const spaces = await api.workspaces();
     setWorkspaces(spaces);
-    setWorkspace(spaces[0] || null);
-    if (spaces[0]) await refresh(spaces[0].id);
+    const firstWorkspace = preferredWorkspace(spaces);
+    setWorkspace(firstWorkspace);
+    if (firstWorkspace) await refresh(firstWorkspace.id);
     await checkHealth();
     setUser(me);
   }
