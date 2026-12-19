@@ -51,8 +51,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.frontend
-      args:
-        NEXT_PUBLIC_API_URL: ""
     ports: ["${AEGIS_FRONTEND_PORT:-3001}:3000"]
 volumes:
   aegis-postgres:
