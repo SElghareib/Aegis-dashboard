@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from .core.config import get_settings
-from .core.database import Base, engine, get_db
+from .core.database import Base, SessionLocal, engine, get_db
 from .routers import approvals, auth, documents, integrations, runs, workspaces
 
 settings = get_settings()
@@ -17,6 +17,22 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 # Local development and tests are zero-configuration. Production runs Alembic explicitly.
 if not settings.is_production:
     Base.metadata.create_all(bind=engine)
+
+# The downloadable Compose demo is ready to use on first boot. Keep this opt-in
+# to ENVIRONMENT=demo so deployed production instances never create sample users
+# or synthetic business data implicitly.
+if settings.ENVIRONMENT.strip().lower() == "demo":
+    from scripts.seed_demo import seed_demo_data
+
+    with SessionLocal() as seed_session:
+        try:
+            seeded = seed_demo_data(seed_session)
+            seed_session.commit()
+            logging.info("Aegis demo data ready: %s", seeded)
+        except Exception:
+            seed_session.rollback()
+            logging.exception("Aegis demo initialization failed")
+            raise
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -33,6 +49,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(integrations.router, prefix=settings.API_V1_PREFIX)
 app.include_router(workspaces.router, prefix=settings.API_V1_PREFIX)
