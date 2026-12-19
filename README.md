@@ -111,7 +111,7 @@ docker compose run --rm -e ENVIRONMENT=demo backend python -m scripts.seed_demo
 
 The shared `Platform Demo Workspace` includes four searchable Markdown policies, five saved grounded questions and answers, and one pending export approval. Sign in with any of the three accounts to inspect the same documents and answer history. Owners can review the pending approval; viewers can inspect but cannot upload or approve.
 
-The operation is idempotent and does not run automatically when the API starts. Existing user passwords and non-demo workspaces are left untouched.
+The operation is idempotent and does not run automatically when the API starts. Existing user passwords and non-demo workspaces are left untouched. Copy the printed `workspace_id` into Nexus as `AEGIS_WORKSPACE_ID`; its value can be greater than 1 if this database already contains workspaces.
 
 ## Verification
 
