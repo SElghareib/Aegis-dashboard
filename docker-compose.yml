@@ -54,8 +54,5 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ""
     ports: ["${AEGIS_FRONTEND_PORT:-3001}:3000"]
-    depends_on:
-      backend:
-        condition: service_healthy
 volumes:
   aegis-postgres:
