@@ -6,7 +6,7 @@ import {
   Database, Download, FileText, History, LayoutDashboard, Loader2, LogOut,
   Plus, Search, ShieldCheck, Trash2, Upload, X, XCircle, Code2,
 } from "lucide-react";
-import { api, ApiError, getToken, setToken } from "@/lib/api";
+import { api, ApiError, DEMO_MODE, getToken, setToken } from "@/lib/api";
 import type { Approval, AuditEvent, DocumentItem, Run, User, Workspace } from "@/lib/types";
 import ApiReference from "@/components/ApiReference";
 
@@ -99,6 +99,15 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => Prom
           <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setError(""); }}>Sign in</button>
           <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "active" : ""} onClick={() => { setMode("register"); setError(""); }}>Create account</button>
         </div>
+        {mode === "login" && <div className="demo-account-picker">
+          <span>EXPLORE WITH A DEMO ROLE</span>
+          <div>
+            <button type="button" onClick={() => { setEmail("admin@nexus.dev"); setPassword("NexusAdmin123!"); }}>Owner</button>
+            <button type="button" onClick={() => { setEmail("operator@nexus.dev"); setPassword("NexusOperator123!"); }}>Administrator</button>
+            <button type="button" onClick={() => { setEmail("viewer@nexus.dev"); setPassword("NexusViewer123!"); }}>Viewer</button>
+          </div>
+          <small>Click a role to fill its sample credentials. No backend required.</small>
+        </div>
         <form onSubmit={submit} className="auth-form">
           {mode === "register" && <label className="field"><span>Full name</span><input value={name} onChange={event => setName(event.target.value)} autoComplete="name" maxLength={120} required /></label>}
           <label className="field"><span>Work email</span><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
@@ -106,7 +115,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => Prom
           {error && <Notice kind="error">{error}</Notice>}
           <button className="button primary full-width" disabled={busy}>{busy ? <><Loader2 className="spin" size={16} /> Please wait</> : mode === "login" ? "Sign in to Aegis" : "Create secure workspace"}<ArrowUpRight size={16} /></button>
         </form>
-        <div className="auth-foot"><ShieldCheck size={14} /> Local-first retrieval. Your documents stay in your deployment.</div>
+        <div className="auth-foot"><ShieldCheck size={14} /> Frontend-only demo · Mock data saved in this browser.</div>
       </section>
     </main>
   );
@@ -384,7 +393,7 @@ export default function WorkspaceApp() {
           {viewItems.map(item => <button key={item.id} aria-label={item.id === "governance" ? "Governance" : item.label} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}><item.icon size={17} /><span>{item.label}</span>{item.id === "governance" && pending > 0 && <b>{pending}</b>}</button>)}
         </nav>
         <div className="sidebar-bottom">
-          <div className="privacy-card"><div><ShieldCheck size={16} /><span>Private workspace</span></div><p>Documents stay in this deployment. Answers are deterministic and source-backed.</p></div>
+          <div className="privacy-card"><div><ShieldCheck size={16} /><span>Local demo workspace</span></div><p>Sample content and changes are stored in this browser. No backend or database is required.</p></div>
           <div className="account-card"><div className="avatar">{(user.full_name || user.email).slice(0, 1).toUpperCase()}</div><div className="account-copy"><strong>{user.full_name || "Workspace user"}</strong><span>{user.email}</span></div><button className="icon-button" onClick={logout} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div>
         </div>
       </aside>
@@ -395,8 +404,8 @@ export default function WorkspaceApp() {
           <div className="mobile-workspace-select"><select aria-label="Active workspace" value={workspace?.id || ""} onChange={event => void selectWorkspace(Number(event.target.value))}>{workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
           <div className="topbar-context"><span className="eyebrow">Workspace</span><strong>{workspace?.name || "No workspace selected"}</strong></div>
           <div className="topbar-actions">
-            <span className={`connection-pill ${apiConnected === true ? "online" : apiConnected === false ? "offline" : "checking"}`}><i />{apiConnected === true ? "API connected" : apiConnected === false ? "API unavailable" : "Checking API"}</span>
-            <button className="button secondary small hide-mobile" onClick={() => setWorkspaceDialog(true)}><Plus size={15} />New workspace</button>
+            <span className="connection-pill online"><i />{DEMO_MODE ? "Mock data · local" : apiConnected === true ? "API connected" : apiConnected === false ? "API unavailable" : "Checking API"}</span>
+            {user.role !== "viewer" && <button className="button secondary small hide-mobile" onClick={() => setWorkspaceDialog(true)}><Plus size={15} />New workspace</button>}
             <button className="icon-button mobile-signout" onClick={logout} aria-label="Sign out"><LogOut size={17} /></button>
           </div>
         </header>
@@ -404,7 +413,7 @@ export default function WorkspaceApp() {
         <div className="page-content">
           <div className="page-heading">
             <div><span className="eyebrow">Evidence workspace</span><h1>{view === "overview" ? "Knowledge you can verify." : viewItems.find(item => item.id === view)?.label}</h1><p>{view === "overview" ? (workspace?.description || "A clear view of your documents, answers, and controlled actions.") : view === "knowledge" ? "Manage the source material behind every answer." : view === "runs" ? "Inspect previous questions, answers, and supporting evidence." : view === "api" ? "Explore the versioned service contract, permissions, and copy-ready requests." : "Review sensitive actions and inspect the workspace audit trail."}</p></div>
-            {view !== "api" && <button className="button secondary page-new-workspace" onClick={() => setWorkspaceDialog(true)}><Plus size={16} />New workspace</button>}
+            {view !== "api" && user.role !== "viewer" && <button className="button secondary page-new-workspace" onClick={() => setWorkspaceDialog(true)}><Plus size={16} />New workspace</button>}
           </div>
 
           {error && <Notice kind="error" onClose={() => setError("")}>{error}</Notice>}
@@ -422,18 +431,18 @@ export default function WorkspaceApp() {
               <Metric label="Indexed documents" value={documents.length} note="Private source material" icon={FileText} />
               <Metric label="Questions" value={runs.length} note="Saved answer history" icon={Activity} tone="blue" />
               <Metric label="Pending review" value={pending} note="Awaiting a decision" icon={ShieldCheck} tone="amber" />
-              <Metric label="API status" value={apiConnected === false ? "Offline" : apiConnected === true ? "Connected" : "Checking"} note="Backend readiness" icon={Database} tone={apiConnected === false ? "rose" : "violet"} />
+              <Metric label="Data source" value="Mock mode" note="No backend requests" icon={Database} tone="violet" />
             </section>}
 
             {view === "overview" && (
               <div className="overview-grid">
                 <section className="panel ask-panel">
                   <div className="section-heading"><div><span className="eyebrow">Ask your knowledge base</span><h2>Find an answer with evidence.</h2></div><div className="heading-icon"><BookOpen size={18} /></div></div>
-                  <form onSubmit={ask}>
+                  {user.role === "viewer" ? <Notice kind="info">Read-only viewer access. You can inspect the saved answers and their citations, but cannot submit new questions or request exports.</Notice> : <form onSubmit={ask}>
                     <label className="field"><span>Your question</span><textarea rows={4} value={query} onChange={event => setQuery(event.target.value)} placeholder="What does our refund policy say about…" minLength={3} maxLength={2000} required /></label>
                     <div className="prompt-chips"><span>Try:</span>{["What is the refund window?", "How is access controlled?", "What evidence is required?"].map(prompt => <button type="button" key={prompt} onClick={() => setQuery(prompt)}>{prompt}</button>)}</div>
                     <div className="ask-footer"><label className="approval-toggle"><input aria-label="Require approval before exporting this summary" type="checkbox" checked={requestAction} onChange={event => setRequestAction(event.target.checked)} /><span><strong>Require approval to export</strong><small>A reviewer must approve before a download is available.</small></span></label><button className="button primary ask-button" disabled={busy || !query.trim() || documents.length === 0}>{busy ? <><Loader2 size={16} className="spin" />Searching…</> : <>Get grounded answer <ArrowUpRight size={16} /></>}</button></div>
-                  </form>
+                  </form>}
                   {latest ? <div className="latest-answer">
                     <div className="answer-topline"><span className="eyebrow">Latest answer · Run #{latest.id}</span><Status value={latest.status} /></div>
                     <p className="answer-question">{latest.query}</p>
@@ -445,7 +454,7 @@ export default function WorkspaceApp() {
 
                 <section className="panel source-panel">
                   <div className="section-heading"><div><span className="eyebrow">Knowledge base</span><h2>Source documents</h2></div><button className="icon-button" onClick={() => setView("knowledge")} aria-label="Open knowledge library"><ArrowUpRight size={17} /></button></div>
-                  <div className="source-summary"><strong>{documents.length}</strong><span>indexed source{documents.length === 1 ? "" : "s"}</span><button className="button secondary small" onClick={() => { setView("knowledge"); fileRef.current?.click(); }}><Upload size={14} />Upload</button></div>
+                  <div className="source-summary"><strong>{documents.length}</strong><span>indexed source{documents.length === 1 ? "" : "s"}</span>{user.role !== "viewer" && <button className="button secondary small" onClick={() => { setView("knowledge"); fileRef.current?.click(); }}><Upload size={14} />Upload</button>}</div>
                   {documents.length ? <div className="source-list">{documents.slice(0, 5).map(document => <div className="source-row" key={document.id}><div className="file-icon"><FileText size={16} /></div><div className="source-info"><strong>{document.filename}</strong><span>{(document.size_bytes / 1024).toFixed(1)} KB · {formatDate(document.created_at, true)}</span></div><Status value={document.status} /></div>)}</div> : <EmptyState icon={FileText} title="No sources added" detail="Upload a policy, support guide, or product document to begin." />}
                   {documents.length > 5 && <button className="text-link" onClick={() => setView("knowledge")}>View all {documents.length} documents <ArrowUpRight size={14} /></button>}
                   <div className="panel-note"><ShieldCheck size={16} /><span>Answers are extractive and deterministic in local mode. No external model calls are made.</span></div>
@@ -455,9 +464,9 @@ export default function WorkspaceApp() {
 
             {view === "knowledge" && (
               <section className="panel page-panel">
-                <div className="section-heading library-heading"><div><span className="eyebrow">Source library</span><h2>Documents</h2><p>UTF-8 TXT, Markdown, and CSV · Maximum 1 MiB per file</p></div><button className="button primary" onClick={() => fileRef.current?.click()} disabled={uploading}>{uploading ? <><Loader2 size={15} className="spin" />Indexing…</> : <><Upload size={15} />Upload document</>}</button></div>
+                <div className="section-heading library-heading"><div><span className="eyebrow">Source library</span><h2>Documents</h2><p>UTF-8 TXT, Markdown, and CSV · Maximum 1 MiB per file</p></div>{user.role !== "viewer" && <button className="button primary" onClick={() => fileRef.current?.click()} disabled={uploading}>{uploading ? <><Loader2 size={15} className="spin" />Indexing…</> : <><Upload size={15} />Upload document</>}</button>}</div>
                 <div className="toolbar"><div className="search-field"><Search size={16} /><input aria-label="Search documents" placeholder="Search by filename…" value={documentSearch} onChange={event => setDocumentSearch(event.target.value)} /><kbd>/</kbd></div><span>{filteredDocuments.length} of {documents.length} documents</span></div>
-                {filteredDocuments.length ? <div className="document-table"><div className="table-head"><span>Document</span><span>Size</span><span>Added</span><span>Status</span><span /></div>{filteredDocuments.map(document => <div className="document-row" key={document.id}><div className="document-name"><div className="file-icon"><FileText size={17} /></div><div><strong>{document.filename}</strong><small>{document.content_type}</small></div></div><span>{(document.size_bytes / 1024).toFixed(1)} KB</span><span>{formatDate(document.created_at, true)}</span><Status value={document.status} /><button className="icon-button danger-icon" aria-label={`Delete ${document.filename}`} title="Delete document" onClick={() => void removeDocument(document)}><Trash2 size={16} /></button></div>)}</div> : <EmptyState icon={Search} title={documentSearch ? "No matching documents" : "Your library is empty"} detail={documentSearch ? "Try a shorter filename or clear the search." : "Upload your first source. Aegis will validate it, split it into chunks, and index it for retrieval."} action={!documentSearch ? <button className="button primary" onClick={() => fileRef.current?.click()}><Upload size={15} />Choose a document</button> : <button className="button secondary" onClick={() => setDocumentSearch("")}>Clear search</button>} />}
+                {filteredDocuments.length ? <div className="document-table"><div className="table-head"><span>Document</span><span>Size</span><span>Added</span><span>Status</span><span /></div>{filteredDocuments.map(document => <div className="document-row" key={document.id}><div className="document-name"><div className="file-icon"><FileText size={17} /></div><div><strong>{document.filename}</strong><small>{document.content_type}</small></div></div><span>{(document.size_bytes / 1024).toFixed(1)} KB</span><span>{formatDate(document.created_at, true)}</span><Status value={document.status} />{user.role !== "viewer" && <button className="icon-button danger-icon" aria-label={`Delete ${document.filename}`} title="Delete document" onClick={() => void removeDocument(document)}><Trash2 size={16} /></button>}</div>)}</div> : <EmptyState icon={Search} title={documentSearch ? "No matching documents" : "Your library is empty"} detail={documentSearch ? "Try a shorter filename or clear the search." : "Upload your first source. Aegis will validate it, split it into chunks, and index it for retrieval."} action={!documentSearch ? <button className="button primary" onClick={() => fileRef.current?.click()}><Upload size={15} />Choose a document</button> : <button className="button secondary" onClick={() => setDocumentSearch("")}>Clear search</button>} />}
               </section>
             )}
 
@@ -484,11 +493,11 @@ export default function WorkspaceApp() {
             )}
           </>}
           {view === "api" && <ApiReference />}
-          <footer className="app-footer"><span>AEGIS · PRIVATE KNOWLEDGE WORKSPACE</span><span><ShieldCheck size={13} /> Deterministic retrieval · source-backed answers</span></footer>
+          <footer className="app-footer"><span>AEGIS · FRONTEND DEMO</span><span><ShieldCheck size={13} /> Mock data · simulated retrieval · browser-local changes</span></footer>
         </div>
       </main>
 
-      <input ref={fileRef} type="file" className="visually-hidden" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" onChange={event => void upload(event.target.files?.[0])} />
+      <input ref={fileRef} type="file" className="visually-hidden" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" disabled={user.role === "viewer"} onChange={event => void upload(event.target.files?.[0])} />
       <nav className="mobile-nav" aria-label="Mobile navigation">
         {viewItems.map(item => <button key={item.id} aria-label={item.id === "governance" ? "Governance" : item.label} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}><item.icon size={18} /><span>{item.shortLabel}</span>{item.id === "governance" && pending > 0 && <i>{pending}</i>}</button>)}
       </nav>
