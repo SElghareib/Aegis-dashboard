@@ -1,8 +1,9 @@
-"""Seed a shared, repeatable Aegis portfolio demo workspace.
+"""Seed and reconcile the shared Aegis portfolio demo workspace.
 
-Run this explicitly in a development/demo environment. The script never runs
-from application startup, never deletes existing records, and never changes
-passwords for accounts that already exist.
+The demo application invokes this from backend startup when ENVIRONMENT=demo.
+It is safe to rerun: reserved demo identities are reconciled, missing fixture
+records are created, and incomplete indexed evidence is repaired without
+deleting unrelated workspace data.
 """
 
 from __future__ import annotations
@@ -102,7 +103,7 @@ def _ensure_user(
     full_name: str,
     password: str,
 ) -> tuple[User, bool]:
-    """Create demo identities only when absent; do not replace an existing password."""
+    """Create or reconcile one of the reserved portfolio demo identities."""
     normalized = email.strip().casefold()
     user = db.query(User).filter(func.lower(User.email) == normalized).first()
     if user:
@@ -187,7 +188,9 @@ def seed_demo_data(
     operator = users[OPERATOR_EMAIL]
 
     documents_created = 0
+    documents_reindexed = 0
     for fixture in DEMO_DOCUMENTS:
+        expected_text = fixture["content"].strip()
         document = (
             db.query(Document)
             .filter(
@@ -197,17 +200,29 @@ def seed_demo_data(
             .first()
         )
         if document is None:
-            raw_text = fixture["content"].strip()
             document = Document(
                 workspace_id=workspace.id,
                 filename=fixture["filename"],
                 content_type="text/markdown",
-                size_bytes=len(raw_text.encode("utf-8")),
-                raw_text=raw_text,
+                size_bytes=len(expected_text.encode("utf-8")),
+                raw_text=expected_text,
                 status="processing",
             )
             db.add(document)
             db.flush()
+            documents_created += 1
+
+        # Reconcile fixture content as well as its index. A document can exist
+        # while retaining stale source text, a failed status, or missing chunks.
+        needs_indexing = (
+            document.raw_text.strip() != expected_text
+            or document.status != "indexed"
+            or not document.chunks
+        )
+        if needs_indexing:
+            document.raw_text = expected_text
+            document.content_type = "text/markdown"
+            document.size_bytes = len(expected_text.encode("utf-8"))
             index_document(db, document)
             record_audit(
                 db,
@@ -218,76 +233,155 @@ def seed_demo_data(
                 document.id,
                 details="demo_seed_version=1",
             )
-            documents_created += 1
-        elif document.status != "indexed" or not document.chunks:
-            index_document(db, document)
-            document.status = "indexed"
+            documents_reindexed += 1
 
     db.flush()
     runs_created = 0
+    runs_repaired = 0
     approvals_created = 0
     for fixture in DEMO_QUESTIONS:
-        existing = (
+        run = (
             db.query(Run)
             .filter(Run.workspace_id == workspace.id, Run.query == fixture["query"])
             .first()
         )
-        if existing:
-            continue
 
-        answer, sources = answer_query(db, workspace.id, fixture["query"])
-        if not sources:
-            raise RuntimeError(
-                f"Demo question did not retrieve evidence: {fixture['query']}"
-            )
+        # Existing demo runs are not blindly skipped. Restore their evidence
+        # when a previous partial seed left an answer blank or citations absent.
+        existing_sources = []
+        if run is not None and run.sources:
+            try:
+                parsed_sources = json.loads(run.sources)
+                if isinstance(parsed_sources, list):
+                    existing_sources = parsed_sources
+            except (json.JSONDecodeError, TypeError):
+                existing_sources = []
+        has_citations = bool(existing_sources) and all(
+            isinstance(source, dict)
+            and source.get("document_name")
+            and source.get("excerpt")
+            for source in existing_sources
+        )
 
-        run = Run(
-            workspace_id=workspace.id,
-            created_by=operator.id,
-            query=fixture["query"],
-            answer=answer,
-            status="waiting_approval" if fixture["requires_approval"] else "completed",
-            sources=json.dumps(sources),
-        )
-        db.add(run)
-        db.flush()
-        record_audit(
-            db,
-            workspace.id,
-            operator.id,
-            "run.created",
-            "run",
-            run.id,
-            details="demo_seed_version=1",
-        )
-        runs_created += 1
+        if run is None or not run.answer or not has_citations:
+            answer, sources = answer_query(db, workspace.id, fixture["query"])
+            if not sources:
+                raise RuntimeError(
+                    f"Demo question did not retrieve evidence: {fixture['query']}"
+                )
+
+            if run is None:
+                run = Run(
+                    workspace_id=workspace.id,
+                    created_by=operator.id,
+                    query=fixture["query"],
+                    answer=answer,
+                    status="waiting_approval" if fixture["requires_approval"] else "completed",
+                    sources=json.dumps(sources),
+                )
+                db.add(run)
+                db.flush()
+                record_audit(
+                    db,
+                    workspace.id,
+                    operator.id,
+                    "run.created",
+                    "run",
+                    run.id,
+                    details="demo_seed_version=1",
+                )
+                runs_created += 1
+            else:
+                run.answer = answer
+                run.sources = json.dumps(sources)
+                record_audit(
+                    db,
+                    workspace.id,
+                    operator.id,
+                    "run.evidence_repaired",
+                    "run",
+                    run.id,
+                    details="demo_seed_version=1",
+                )
+                runs_repaired += 1
 
         if fixture["requires_approval"]:
-            approval = Approval(
-                workspace_id=workspace.id,
-                run_id=run.id,
-                action="Export grounded summary",
-                status="pending",
+            approval = (
+                db.query(Approval)
+                .filter(
+                    Approval.workspace_id == workspace.id,
+                    Approval.run_id == run.id,
+                    Approval.action == "Export grounded summary",
+                )
+                .first()
             )
-            db.add(approval)
-            db.flush()
-            record_audit(
-                db,
-                workspace.id,
-                operator.id,
-                "approval.requested",
-                "approval",
-                approval.id,
-                details="demo_seed_version=1",
-            )
-            approvals_created += 1
+            if approval is None:
+                approval = Approval(
+                    workspace_id=workspace.id,
+                    run_id=run.id,
+                    action="Export grounded summary",
+                    status="pending",
+                )
+                db.add(approval)
+                db.flush()
+                record_audit(
+                    db,
+                    workspace.id,
+                    operator.id,
+                    "approval.requested",
+                    "approval",
+                    approval.id,
+                    details="demo_seed_version=1",
+                )
+                approvals_created += 1
 
+            # Preserve reviewed decisions. Only an outstanding request should
+            # keep its source run in the waiting state.
+            if approval.status == "pending":
+                run.status = "waiting_approval"
+            elif approval.status == "approved":
+                run.status = "completed"
+            elif approval.status == "rejected":
+                run.status = "rejected"
+
+    db.flush()
+
+    demo_queries = [fixture["query"] for fixture in DEMO_QUESTIONS]
+    demo_runs = (
+        db.query(Run)
+        .filter(Run.workspace_id == workspace.id, Run.query.in_(demo_queries))
+        .all()
+    )
+    runs_with_citations = 0
+    for run in demo_runs:
+        try:
+            sources = json.loads(run.sources) if run.sources else []
+        except (json.JSONDecodeError, TypeError):
+            sources = []
+        if run.answer and isinstance(sources, list) and sources:
+            runs_with_citations += 1
+
+    demo_run_ids = [run.id for run in demo_runs]
+    approvals_query = db.query(Approval).filter(
+        Approval.workspace_id == workspace.id,
+        Approval.run_id.in_(demo_run_ids) if demo_run_ids else False,
+        Approval.action == "Export grounded summary",
+    )
     return {
         "workspace_id": workspace.id,
         "users_created": users_created,
         "documents_created": documents_created,
+        "documents_reindexed": documents_reindexed,
+        "documents_indexed": db.query(Document).filter(
+            Document.workspace_id == workspace.id,
+            Document.status == "indexed",
+        ).count(),
         "runs_created": runs_created,
+        "runs_repaired": runs_repaired,
+        "runs_with_citations": runs_with_citations,
         "approvals_created": approvals_created,
+        "approvals_total": approvals_query.count(),
+        "pending_approvals": approvals_query.filter(Approval.status == "pending").count(),
     }
 
 
@@ -311,7 +405,7 @@ def main() -> None:
     print("Aegis demo data is ready.")
     for key, value in result.items():
         print(f"  {key}: {value}")
-    print("  Existing accounts were preserved; only missing demo identities were created.")
+    print("  Reserved demo-account passwords follow the configured DEMO_*_PASSWORD values.")
     print("  Login accounts: admin@nexus.dev, operator@nexus.dev, viewer@nexus.dev")
 
 
