@@ -3,19 +3,26 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, AlertCircle, ArrowUpRight, BookOpen, Check, CheckCircle2, ChevronDown,
-  Clock3, Database, Download, FileText, History, LayoutDashboard, Loader2, LogOut,
-  Plus, Search, ShieldCheck, Sparkles, Trash2, Upload, X, XCircle,
+  Database, Download, FileText, History, LayoutDashboard, Loader2, LogOut,
+  Plus, Search, ShieldCheck, Sparkles, Trash2, Upload, X, XCircle, Code2,
 } from "lucide-react";
 import { api, ApiError, getToken, setToken } from "@/lib/api";
 import type { Approval, AuditEvent, DocumentItem, Run, User, Workspace } from "@/lib/types";
+import ApiReference from "@/components/ApiReference";
 
-type View = "overview" | "knowledge" | "runs" | "governance";
+type View = "overview" | "knowledge" | "runs" | "governance" | "api";
 const viewItems: { id: View; label: string; shortLabel: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", shortLabel: "Home", icon: LayoutDashboard },
   { id: "knowledge", label: "Knowledge", shortLabel: "Files", icon: BookOpen },
   { id: "runs", label: "Answer history", shortLabel: "History", icon: History },
   { id: "governance", label: "Governance", shortLabel: "Review", icon: ShieldCheck },
+  { id: "api", label: "API reference", shortLabel: "API", icon: Code2 },
 ];
+
+function preferredWorkspace(spaces: Workspace[]) {
+  // The shared demo workspace should open first for the seeded portfolio accounts.
+  return spaces.find(space => space.name === "Platform Demo Workspace") || spaces[0] || null;
+}
 
 function formatDate(value: string, compact = false) {
   const date = new Date(value);
@@ -187,8 +194,9 @@ export default function WorkspaceApp() {
         if (!active) return;
         setUser(me);
         setWorkspaces(spaces);
-        setWorkspace(spaces[0] || null);
-        if (spaces[0]) await refresh(spaces[0].id);
+        const firstWorkspace = preferredWorkspace(spaces);
+        setWorkspace(firstWorkspace);
+        if (firstWorkspace) await refresh(firstWorkspace.id);
         await checkHealth();
       } catch {
         setToken(null);
@@ -203,8 +211,9 @@ export default function WorkspaceApp() {
   async function acceptAuthentication(me: User) {
     const spaces = await api.workspaces();
     setWorkspaces(spaces);
-    setWorkspace(spaces[0] || null);
-    if (spaces[0]) await refresh(spaces[0].id);
+    const firstWorkspace = preferredWorkspace(spaces);
+    setWorkspace(firstWorkspace);
+    if (firstWorkspace) await refresh(firstWorkspace.id);
     await checkHealth();
     setUser(me);
   }
@@ -394,27 +403,27 @@ export default function WorkspaceApp() {
 
         <div className="page-content">
           <div className="page-heading">
-            <div><span className="eyebrow">Grounded intelligence</span><h1>{view === "overview" ? "Knowledge you can verify." : viewItems.find(item => item.id === view)?.label}</h1><p>{view === "overview" ? (workspace?.description || "A clear view of your documents, answers, and controlled actions.") : view === "knowledge" ? "Manage the source material behind every answer." : view === "runs" ? "Inspect previous questions, answers, and supporting evidence." : "Review sensitive actions and inspect the workspace audit trail."}</p></div>
-            <button className="button secondary page-new-workspace" onClick={() => setWorkspaceDialog(true)}><Plus size={16} />New workspace</button>
+            <div><span className="eyebrow">Grounded intelligence</span><h1>{view === "overview" ? "Knowledge you can verify." : viewItems.find(item => item.id === view)?.label}</h1><p>{view === "overview" ? (workspace?.description || "A clear view of your documents, answers, and controlled actions.") : view === "knowledge" ? "Manage the source material behind every answer." : view === "runs" ? "Inspect previous questions, answers, and supporting evidence." : view === "api" ? "Explore the versioned service contract, permissions, and copy-ready requests." : "Review sensitive actions and inspect the workspace audit trail."}</p></div>
+            {view !== "api" && <button className="button secondary page-new-workspace" onClick={() => setWorkspaceDialog(true)}><Plus size={16} />New workspace</button>}
           </div>
 
           {error && <Notice kind="error" onClose={() => setError("")}>{error}</Notice>}
           {success && <Notice kind="success" onClose={() => setSuccess("")}>{success}</Notice>}
           {workspaceBusy && <div className="inline-loading"><Loader2 size={15} className="spin" />Updating workspace…</div>}
 
-          {!workspace && (
+          {!workspace && view !== "api" && (
             <section className="panel onboarding-card">
               <div className="empty-icon"><Database size={22} /></div><h2>Create your first workspace</h2><p>Keep documents, questions, and approval history organized in one private knowledge space.</p><button className="button primary" onClick={() => setWorkspaceDialog(true)}><Plus size={16} />Create workspace</button>
             </section>
           )}
 
           {workspace && <>
-            <section className="metric-grid" aria-label="Workspace metrics">
+            {view !== "api" && <section className="metric-grid" aria-label="Workspace metrics">
               <Metric label="Indexed documents" value={documents.length} note="Private source material" icon={FileText} />
               <Metric label="Questions" value={runs.length} note="Saved answer history" icon={Activity} tone="blue" />
               <Metric label="Pending review" value={pending} note="Awaiting a decision" icon={ShieldCheck} tone="amber" />
               <Metric label="API status" value={apiConnected === false ? "Offline" : apiConnected === true ? "Connected" : "Checking"} note="Backend readiness" icon={Database} tone={apiConnected === false ? "rose" : "violet"} />
-            </section>
+            </section>}
 
             {view === "overview" && (
               <div className="overview-grid">
@@ -474,6 +483,7 @@ export default function WorkspaceApp() {
               </div>
             )}
           </>}
+          {view === "api" && <ApiReference />}
           <footer className="app-footer"><span>AEGIS · PRIVATE KNOWLEDGE WORKSPACE</span><span><ShieldCheck size={13} /> Deterministic retrieval · source-backed answers</span></footer>
         </div>
       </main>

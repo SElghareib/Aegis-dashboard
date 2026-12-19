@@ -71,7 +71,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The Compose stack runs PostgreSQL 16, applies Alembic migrations before starting the API, and uses a persistent database volume. Set unique random `SECRET_KEY` and `POSTGRES_PASSWORD` values in `.env`; Compose has no known default database password. For remote use, set `NEXT_PUBLIC_API_URL` to the browser-reachable HTTPS API origin. The stack is intended for single-host evaluation, not managed production hosting.
+The Compose stack runs PostgreSQL 16, applies Alembic migrations before starting the API, and uses a persistent database volume. Set unique random `SECRET_KEY` and `POSTGRES_PASSWORD` values in `.env`; Compose has no known default database password. For remote use, set `NEXT_PUBLIC_API_URL` to the browser-reachable HTTPS API origin. The stack is intended for single-host evaluation, not managed production hosting. For local multi-project development, Compose publishes the Aegis UI at `http://localhost:3001` and the API at `http://localhost:8002`; the corresponding `.env.example` uses `NEXT_PUBLIC_API_URL=http://localhost:8002`. These ports are intentionally distinct from Nexus OMS (3000/8001) and Agentic-RAG (3002/8003).
 
 ### Browser workflow test
 
@@ -87,6 +87,31 @@ npm --prefix e2e test
 ```
 
 The responsive workspace includes searchable source and answer libraries, citation details, workspace switching, an approval queue, and an audit timeline. The Playwright suite runs the complete register → upload → cited answer → approval → download workflow on desktop and a phone-width touch viewport.
+
+
+## Shared demo accounts and sample workspace
+
+Aegis uses the same three local demo identities as Nexus OMS:
+
+| Role | Email | Password |
+|---|---|---|
+| Owner / administrator | `admin@nexus.dev` | `NexusAdmin123!` |
+| Administrator / operator | `operator@nexus.dev` | `NexusOperator123!` |
+| Viewer | `viewer@nexus.dev` | `NexusViewer123!` |
+
+The corresponding `DEMO_*_PASSWORD` settings can be overridden in `.env`. The seeder only creates missing accounts; it does not reset a password or delete existing data. These credentials are for local portfolio demos and must not be used in production.
+
+After the database migrations have completed, seed the shared workspace and its sample content:
+
+```bash
+# Docker Compose marks the running API as production, so explicitly mark this
+# one-off seeder process as a demo task.
+docker compose run --rm -e ENVIRONMENT=demo backend python -m scripts.seed_demo
+```
+
+The shared `Platform Demo Workspace` includes four searchable Markdown policies, five saved grounded questions and answers, and one pending export approval. Sign in with any of the three accounts to inspect the same documents and answer history. Owners can review the pending approval; viewers can inspect but cannot upload or approve.
+
+The operation is idempotent and does not run automatically when the API starts. Existing user passwords and non-demo workspaces are left untouched. Copy the printed `workspace_id` into Nexus as `AEGIS_WORKSPACE_ID`; its value can be greater than 1 if this database already contains workspaces.
 
 ## Verification
 
@@ -134,6 +159,9 @@ Tests cover authentication, transactional registration, cross-tenant denial, upl
 | GET | `/api/v1/approvals/{id}/export` | Download the grounded summary after approval (workspace member+) |
 | GET | `/api/v1/workspaces/{id}/audit` | Audit trail (admin+) |
 | GET | `/health/live`, `/health/ready` | Liveness/readiness |
+| POST | `/api/v1/integrations/token` | Exchange provisioned machine credentials for a short-lived service token |
+| GET | `/api/v1/integrations/health` | Authenticated integration health check |
+| POST | `/api/v1/integrations/knowledge/search` | Read-only extractive retrieval for allowlisted workspaces |
 
 ## Security model
 
@@ -153,6 +181,7 @@ This is portfolio software, not a certification claim. Complete a deployment-spe
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Service integrations](docs/INTEGRATIONS.md)
 - [Decision records](docs/DECISIONS.md)
 - [Operations](docs/OPERATIONS.md)
 - [Security](docs/SECURITY.md)
