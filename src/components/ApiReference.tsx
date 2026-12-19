@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { Check, Code2, Copy, ExternalLink, Search, ShieldCheck } from "lucide-react";
-import { API_URL } from "@/lib/api";
 
 type Endpoint = {
   method: "GET" | "POST";
@@ -92,13 +91,15 @@ export default function ApiReference() {
           <span className="eyebrow">Developer workspace · API v1</span>
           <h2 id="api-reference-title">Build on Aegis.</h2>
           <p>
-            A narrow, read-only machine API for trusted services. Human sessions and machine
-            credentials are separate identities, and every service token is limited by scope
-            and an explicit workspace allowlist.
+            This page describes the intended integration contract. In this demo branch, all
+            interactions are simulated locally in the browser; these endpoint examples are
+            documentation only and do not send network requests.
           </p>
         </div>
-        <div className="api-version-chip"><Code2 size={16} /> REST · v1</div>
+        <div className="api-version-chip"><Code2 size={16} /> MOCK CONTRACT · v1</div>
       </div>
+
+      <p className="api-reference-caution">Frontend-only demonstration: sample accounts, workspaces, documents, answers, approvals and exports are stored in this browser. No API server or database is contacted.</p>
 
       <div className="api-reference-principles">
         <article><ShieldCheck size={18} /><strong>Separate identities</strong><p>Service tokens cannot be used as human user sessions.</p></article>
@@ -148,8 +149,8 @@ export default function ApiReference() {
       </div>
 
       <div className="api-reference-footer">
-        <div><strong>OpenAPI schema</strong><p>FastAPI Swagger UI is enabled in local development and intentionally disabled in production.</p></div>
-        <a href={`${API_URL}/docs`} target="_blank" rel="noreferrer">Open local Swagger UI <ExternalLink size={14} /></a>
+        <div><strong>Live API disabled</strong><p>The reference is illustrative. All actions in this branch use the browser-local mock adapter.</p></div>
+        <span className="api-version-chip">NO BACKEND CONNECTION</span>
       </div>
       <p className="api-reference-caution">
         Aegis only returns grounded knowledge for an authorized workspace. It cannot upload,
