@@ -107,7 +107,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => Prom
             <button type="button" onClick={() => { setEmail("viewer@nexus.dev"); setPassword("NexusViewer123!"); }}>Viewer</button>
           </div>
           <small>Click a role to fill its sample credentials. No backend required.</small>
-        </div>
+        </div>}
         <form onSubmit={submit} className="auth-form">
           {mode === "register" && <label className="field"><span>Full name</span><input value={name} onChange={event => setName(event.target.value)} autoComplete="name" maxLength={120} required /></label>}
           <label className="field"><span>Work email</span><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required /></label>
