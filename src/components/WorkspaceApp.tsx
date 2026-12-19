@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import {
   Activity, AlertCircle, ArrowUpRight, BookOpen, Check, CheckCircle2, ChevronDown,
   Database, Download, FileText, History, LayoutDashboard, Loader2, LogOut,
-  Plus, Search, ShieldCheck, Sparkles, Trash2, Upload, X, XCircle, Code2,
+  Plus, Search, ShieldCheck, Trash2, Upload, X, XCircle, Code2,
 } from "lucide-react";
 import { api, ApiError, getToken, setToken } from "@/lib/api";
 import type { Approval, AuditEvent, DocumentItem, Run, User, Workspace } from "@/lib/types";
@@ -91,7 +91,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => Prom
       <section className="auth-card">
         <Brand />
         <div className="auth-intro">
-          <span className="eyebrow">Grounded intelligence, under your control</span>
+          <span className="eyebrow">Evidence-backed answers, with access you control</span>
           <h1>Knowledge you can<br /><em>verify.</em></h1>
           <p>Search private documents, inspect the evidence behind every answer, and keep sensitive actions behind human review.</p>
         </div>
@@ -403,7 +403,7 @@ export default function WorkspaceApp() {
 
         <div className="page-content">
           <div className="page-heading">
-            <div><span className="eyebrow">Grounded intelligence</span><h1>{view === "overview" ? "Knowledge you can verify." : viewItems.find(item => item.id === view)?.label}</h1><p>{view === "overview" ? (workspace?.description || "A clear view of your documents, answers, and controlled actions.") : view === "knowledge" ? "Manage the source material behind every answer." : view === "runs" ? "Inspect previous questions, answers, and supporting evidence." : view === "api" ? "Explore the versioned service contract, permissions, and copy-ready requests." : "Review sensitive actions and inspect the workspace audit trail."}</p></div>
+            <div><span className="eyebrow">Evidence workspace</span><h1>{view === "overview" ? "Knowledge you can verify." : viewItems.find(item => item.id === view)?.label}</h1><p>{view === "overview" ? (workspace?.description || "A clear view of your documents, answers, and controlled actions.") : view === "knowledge" ? "Manage the source material behind every answer." : view === "runs" ? "Inspect previous questions, answers, and supporting evidence." : view === "api" ? "Explore the versioned service contract, permissions, and copy-ready requests." : "Review sensitive actions and inspect the workspace audit trail."}</p></div>
             {view !== "api" && <button className="button secondary page-new-workspace" onClick={() => setWorkspaceDialog(true)}><Plus size={16} />New workspace</button>}
           </div>
 
@@ -428,7 +428,7 @@ export default function WorkspaceApp() {
             {view === "overview" && (
               <div className="overview-grid">
                 <section className="panel ask-panel">
-                  <div className="section-heading"><div><span className="eyebrow">Ask your knowledge base</span><h2>Find an answer with evidence.</h2></div><div className="heading-icon"><Sparkles size={18} /></div></div>
+                  <div className="section-heading"><div><span className="eyebrow">Ask your knowledge base</span><h2>Find an answer with evidence.</h2></div><div className="heading-icon"><BookOpen size={18} /></div></div>
                   <form onSubmit={ask}>
                     <label className="field"><span>Your question</span><textarea rows={4} value={query} onChange={event => setQuery(event.target.value)} placeholder="What does our refund policy say about…" minLength={3} maxLength={2000} required /></label>
                     <div className="prompt-chips"><span>Try:</span>{["What is the refund window?", "How is access controlled?", "What evidence is required?"].map(prompt => <button type="button" key={prompt} onClick={() => setQuery(prompt)}>{prompt}</button>)}</div>
@@ -440,7 +440,7 @@ export default function WorkspaceApp() {
                     <p className="answer-text">{latest.answer || "No answer was returned for this question."}</p>
                     <div className="citation-heading"><span>Supporting evidence</span><small>{latest.sources.length} source{latest.sources.length === 1 ? "" : "s"}</small></div>
                     {latest.sources.length ? latest.sources.map(source => <article className="citation-card" key={`${source.document_id}-${source.chunk_index}`}><div className="citation-meta"><strong><FileText size={14} />{source.document_name}</strong><span>Chunk {source.chunk_index + 1} · {(source.score * 100).toFixed(0)}% match</span></div><p>{source.excerpt}</p></article>) : <p className="muted-copy">No relevant source passages were found.</p>}
-                  </div> : <EmptyState icon={Sparkles} title="Your first answer starts here" detail={documents.length ? "Ask a question above. Aegis will retrieve the most relevant passages and show where the answer came from." : "Add a TXT, Markdown, or CSV source first. Then ask a question and inspect the supporting passages."} action={documents.length === 0 ? <button className="button secondary" onClick={() => { setView("knowledge"); fileRef.current?.click(); }}><Upload size={15} />Add a document</button> : undefined} />}
+                  </div> : <EmptyState icon={BookOpen} title="Your first answer starts here" detail={documents.length ? "Ask a question above. Aegis will retrieve the most relevant passages and show where the answer came from." : "Add a TXT, Markdown, or CSV source first. Then ask a question and inspect the supporting passages."} action={documents.length === 0 ? <button className="button secondary" onClick={() => { setView("knowledge"); fileRef.current?.click(); }}><Upload size={15} />Add a document</button> : undefined} />}
                 </section>
 
                 <section className="panel source-panel">
