@@ -7,6 +7,8 @@ passwords for accounts that already exist.
 
 from __future__ import annotations
 
+import json
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -240,7 +242,7 @@ def seed_demo_data(
             query=fixture["query"],
             answer=answer,
             status="waiting_approval" if fixture["requires_approval"] else "completed",
-            sources=__import__("json").dumps(sources),
+            sources=json.dumps(sources),
         )
         db.add(run)
         db.flush()
