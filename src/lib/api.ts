@@ -195,7 +195,7 @@ function evidenceFor(query: string, store: DemoStore): Source[] {
   const normalized = query.toLowerCase();
   const preferred = normalized.includes("return") || normalized.includes("refund") ? [1]
     : normalized.includes("delivery") || normalized.includes("carrier") || normalized.includes("dispatch") || normalized.includes("tracking") ? [2]
-    : normalized.includes("address") || normalized.includes("cancel") || normalized.includes("exception") ? [3]
+    : normalized.includes("address") || normalized.includes("cancel") || normalized.includes("exception") || normalized.includes("evidence") ? [3, 4]
     : normalized.includes("role") || normalized.includes("approval") || normalized.includes("export") || normalized.includes("permission") ? [4]
     : [1, 2, 3, 4];
   return preferred.map((id, index) => {
