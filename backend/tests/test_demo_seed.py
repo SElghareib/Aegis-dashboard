@@ -1,3 +1,7 @@
+import json
+
+import pytest
+from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -5,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.security import verify_password
 from app.core.database import Base
 from app.models import Approval, Document, Membership, Run, User, Workspace
+from app.services.tenancy import authorize_workspace
 from scripts.seed_demo import (
     ADMIN_EMAIL,
     DEMO_QUESTIONS,
@@ -73,3 +78,87 @@ def test_seed_demo_is_repeatable_and_creates_searchable_workspace():
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+def test_seed_repairs_missing_citations_and_pending_export_approval():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    passwords = {
+        ADMIN_EMAIL: "NexusAdmin123!",
+        OPERATOR_EMAIL: "NexusOperator123!",
+        VIEWER_EMAIL: "NexusViewer123!",
+    }
+
+    try:
+        with session_factory() as db:
+            seed_demo_data(db, passwords)
+            db.commit()
+
+            target_query = DEMO_QUESTIONS[-1]["query"]
+            run = db.query(Run).filter_by(query=target_query).one()
+            approval = db.query(Approval).filter_by(run_id=run.id).one()
+
+            # Simulate a previously interrupted or partially corrupted seed.
+            run.answer = ""
+            run.sources = "not-json"
+            db.delete(approval)
+            db.commit()
+
+            result = seed_demo_data(db, passwords)
+            db.commit()
+
+            repaired_run = db.query(Run).filter_by(query=target_query).one()
+            repaired_approval = db.query(Approval).filter_by(run_id=run.id).one()
+            citations = json.loads(repaired_run.sources)
+
+            assert result["runs_repaired"] == 1
+            assert result["approvals_created"] == 1
+            assert repaired_run.answer
+            assert citations
+            assert all(item.get("document_name") and item.get("excerpt") for item in citations)
+            assert repaired_approval.status == "pending"
+            assert repaired_run.status == "waiting_approval"
+            assert result["documents_indexed"] == len(DEMO_DOCUMENTS)
+            assert result["runs_with_citations"] == len(DEMO_QUESTIONS)
+            assert result["pending_approvals"] == 1
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_viewer_can_read_but_cannot_use_member_or_admin_permissions():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    passwords = {
+        ADMIN_EMAIL: "NexusAdmin123!",
+        OPERATOR_EMAIL: "NexusOperator123!",
+        VIEWER_EMAIL: "NexusViewer123!",
+    }
+
+    try:
+        with session_factory() as db:
+            seed_demo_data(db, passwords)
+            db.commit()
+            viewer = db.query(User).filter_by(email=VIEWER_EMAIL).one()
+            workspace = db.query(Workspace).filter_by(name="Platform Demo Workspace").one()
+
+            membership = authorize_workspace(workspace.id, viewer, db, "viewer")
+            assert membership.role == "viewer"
+
+            for restricted_role in ("member", "admin"):
+                with pytest.raises(HTTPException) as denied:
+                    authorize_workspace(workspace.id, viewer, db, restricted_role)
+                assert denied.value.status_code == 403
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
