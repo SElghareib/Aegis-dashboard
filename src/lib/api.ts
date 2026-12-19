@@ -1,4 +1,4 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 const TOKEN_KEY = "aegis.access_token";
 
 export class ApiError extends Error {
@@ -42,23 +42,17 @@ async function download(path: string): Promise<Blob> {
   const headers = new Headers();
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-
   let response: Response;
   try {
     response = await fetch(`${API_URL}/api/v1${path}`, { headers });
   } catch {
     throw new ApiError("Cannot reach the Aegis API. Check that the backend is running.", 0);
   }
-
   if (!response.ok) {
     const data: unknown = await response.json().catch(() => ({}));
-    const detail =
-      typeof data === "object" && data !== null && "detail" in data && typeof data.detail === "string"
-        ? data.detail
-        : "Download failed";
+    const detail = typeof data === "object" && data !== null && "detail" in data && typeof data.detail === "string" ? data.detail : "Download failed";
     throw new ApiError(detail, response.status);
   }
-
   return response.blob();
 }
 
@@ -67,8 +61,7 @@ export const api = {
     const body = new URLSearchParams({ username: email, password });
     return request<{ access_token: string }>("/auth/login", { method: "POST", body, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
   },
-  register: (email: string, password: string, full_name: string) =>
-    request<unknown>("/auth/register", { method: "POST", body: JSON.stringify({ email, password, full_name }) }),
+  register: (email: string, password: string, full_name: string) => request<unknown>("/auth/register", { method: "POST", body: JSON.stringify({ email, password, full_name }) }),
   me: () => request<import("./types").User>("/auth/me"),
   workspaces: () => request<import("./types").Workspace[]>("/workspaces"),
   createWorkspace: (name: string, description: string | null = null) => request<import("./types").Workspace>("/workspaces", { method: "POST", body: JSON.stringify({ name, description }) }),
