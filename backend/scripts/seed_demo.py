@@ -106,6 +106,11 @@ def _ensure_user(
     normalized = email.strip().casefold()
     user = db.query(User).filter(func.lower(User.email) == normalized).first()
     if user:
+        # These addresses are reserved demo identities. Reconcile their password
+        # on each demo seed so a previously initialized local DB stays in sync.
+        user.hashed_password = hash_password(password)
+        user.full_name = full_name
+        user.is_active = True
         return user, False
 
     user = User(
