@@ -6,6 +6,21 @@ Aegis is a multi-tenant knowledge workspace that answers questions from your doc
 
 > **Implementation status:** the core workflow is implemented and API-backed. Aegis is **private/local-only**: deterministic TF-IDF retrieval and extractive answers run inside the backend, with no external model calls, fabricated embeddings, or random demo outcomes. See [the local-only policy](docs/LOCAL_ONLY.md) and [roadmap](docs/ROADMAP.md).
 
+
+## Product screenshots
+
+### Dashboard
+![Aegis dashboard](screenshots/Aegis_Dashboard.png)
+
+### Governance
+![Aegis governance](screenshots/Aegis_Governance.png)
+
+### Knowledge
+![Aegis knowledge workspace](screenshots/Aegis_Knowledge.png)
+
+### History and audit trail
+![Aegis history](screenshots/Aegis_History.png)
+
 ## Core workflow
 
 1. Create an account and receive an isolated personal workspace.
